@@ -120,13 +120,13 @@ function totals() {
 }
 function renderGuide() {
   const g = $('#guide'), p = S.project; if (store.get('guideDone') === '1') { g.hidden = true; return; }
-  const subs = Object.values(p.subjects), withFile = subs.filter((u) => u.named && u.media.length).length;
-  const s1 = subs.length > 0 && withFile === subs.length, s2 = p.scenes.some((s) => String(s.prompt || '').trim()), s3 = p.scenes.some((s) => s.takes.length);
+  const all = Object.values(p.subjects), subs = all.filter((u) => u.named), waiting = all.length - subs.length, withFile = subs.filter((u) => u.media.length).length;
+  const s1 = subs.length > 0 && withFile === subs.length && !waiting, s2 = p.scenes.some((s) => String(s.prompt || '').trim()), s3 = p.scenes.some((s) => s.takes.length);
   if (s1 && s2 && s3) { store.set('guideDone', '1'); g.hidden = true; return; }
   const now = !s1 ? 1 : !s2 ? 2 : 3;
   const step = (n, done, title, sub) => `<div class="step ${done ? 'done' : n === now ? 'now' : ''}"><span class="num">${done ? '✓' : n}</span><span><b>${title}</b><small>${sub}</small></span></div>`;
   g.hidden = false;
-  g.innerHTML = step(1, s1, 'Add your characters', subs.length ? `${withFile} of ${subs.length} have a photo. Drop photos on the right.` : 'Drop a photo on the right and type a name.')
+  g.innerHTML = step(1, s1, 'Add your characters', subs.length ? `${withFile} of ${subs.length} have a photo.${waiting ? ' ' + plural(waiting, 'upload') + (waiting === 1 ? ' needs' : ' need') + ' a name.' : ' Drop photos on the right.'}` : waiting ? `${plural(waiting, 'upload')} ${waiting === 1 ? 'needs' : 'need'} a name.` : 'Drop a photo on the right and type a name.')
     + step(2, s2, 'Describe a scene', 'Type what happens. Names you added are recognized as you type.')
     + step(3, s3, 'Check the cost and generate', 'The price is on the button. Nothing is sent until you confirm.')
     + '<button class="btn small" id="guide-x" title="Hide these steps">Hide</button>';
@@ -612,8 +612,11 @@ function renderLib(focus) {
     return `<div class="card ${u.named ? '' : 'unnamed'}" data-id="${id}">
       <label style="margin-top:0">Name${u.named ? '' : ' <b class="warnt">(required)</b>'}</label><input type="text" data-lf="name" value="${esc(u.name)}" placeholder="How prompts should call it, e.g. Maggie">
       <label>Also called (separate with commas)</label><input type="text" data-lf="aliases" value="${esc(u.aliases || '')}" placeholder="e.g. her cousin, May">
-      <label>What to keep, and what can change</label><input type="text" data-lf="note" value="${esc(u.note)}" placeholder="${esc(SH.KINDS[u.kind][1])}">
+      <label>What to keep, and what to leave out</label><input type="text" data-lf="note" value="${esc(u.note)}" placeholder="${esc(SH.KINDS[u.kind][1])}">
+      <div class="picks"><span class="h">Keep</span>${SH.KEEP[u.kind].map((k) => `<button data-keep="${k}" class="${(u.keep || []).includes(k) || (!u.keep && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[0])) ? 'on' : ''}">${k}</button>`).join('')}</div>
+      <div class="picks"><span class="h">Leave out</span>${SH.LEAVE[u.kind].map((k) => `<button data-leave="${k}" class="${(u.leave || []).includes(k) || (!u.leave && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[1] || '')) ? 'on' : ''}">${k}</button>`).join('')}</div>
       <label>Files${u.media.length > 1 ? ' (say which view each one is)' : ''}</label>${media || '<div class="mini">No file yet, so scenes describe this in words only.</div>'}
+      <div class="ready"><span class="${u.media.length ? 'y' : ''}">${u.media.length ? '✓' : '○'} has a file</span><span class="${/keep/i.test(u.note || '') ? 'y' : ''}">${/keep/i.test(u.note || '') ? '✓' : '○'} says what to keep</span><span class="${/leave out|can change|not the/i.test(u.note || '') ? 'y' : ''}">${/leave out|can change|not the/i.test(u.note || '') ? '✓' : '○'} says what to leave out</span>${u.media.length > 1 ? `<span class="${u.media.every((m) => m.where) ? 'y' : ''}">${u.media.every((m) => m.where) ? '✓' : '○'} each view labeled</span>` : ''}</div>
       <div class="foot"><span><button class="btn small" data-lact="addfiles">+ Add files</button> <button class="btn small" data-lact="share" title="For one picture with two people in it">+ Shared picture</button></span><span>${n ? 'In ' + plural(n, 'scene') : 'Not used yet'} <button class="btn small" data-lact="del">Delete</button></span></div></div>`;
   }).join('') || '<p class="hint">Nothing here yet.</p>';
 }
@@ -633,6 +636,11 @@ $('#lib').addEventListener('change', async (e) => {
     else return;
     $('#lib-msg').innerHTML = ''; await sync(true); renderLib(libFocus);
   } catch (err) { libError(err); renderLib(libFocus); }
+});
+$('#lib').addEventListener('click', async (e) => { // ticking a choice rewrites the note
+  const k = e.target.closest('[data-keep],[data-leave]'), c = e.target.closest('.card'); if (!k || !c) return;
+  k.classList.toggle('on'); const on = (attr) => $$(`[data-${attr}].on`, c).map((x) => x.dataset[attr]);
+  try { await api('PATCH', '/api/subjects/' + c.dataset.id, { keep: on('keep'), leave: on('leave') }); await sync(true); renderLib(libFocus); } catch (err) { libError(err); }
 });
 $('#lib').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-lact]'), c = e.target.closest('.card'); if (!b || !c) return; const id = c.dataset.id, u = subj(id), a = b.dataset.lact;
@@ -739,13 +747,13 @@ function tlHead() { // moves the playhead and the clock
 function tlPlayAt(i) {
   clearTimeout(TL.cardTimer); const list = TL.list, v = $('#tl-video'), card = $('#tl-card');
   if (i >= list.length) return tlStop(true);
-  TL.i = i; TL.playing = true; const x = list[i], t = bestTake(x); $('#tl-preview').hidden = false; $('#tl-cap').textContent = `${i + 1}. ${x.name || 'Untitled scene'}`;
+  TL.i = i; TL.playing = true; const x = list[i], t = bestTake(x); $('#tl-preview').hidden = false; $('#dock').classList.add('open'); $('#tl-cap').textContent = `${i + 1}. ${x.name || 'Untitled scene'}`;
   if (t) { card.hidden = true; v.hidden = false; v.src = '/files/videos/' + t.video; v.play().catch(() => {}); }
   else { v.pause(); v.hidden = true; card.hidden = false; card.textContent = `"${x.name || 'Untitled scene'}" is not generated yet`; TL.cardTimer = setTimeout(() => tlPlayAt(i + 1), 1200); } // a short card marks the gap
   TL.sig = ''; renderStrip(); tlHead();
 }
 function tlStop(finished) {
-  clearTimeout(TL.cardTimer); const v = $('#tl-video'); v.pause(); TL.playing = false; if (finished) { TL.i = -1; $('#tl-preview').hidden = true; if ($('#tl-head')) $('#tl-head').hidden = true; }
+  clearTimeout(TL.cardTimer); const v = $('#tl-video'); v.pause(); TL.playing = false; if (finished) { TL.i = -1; $('#tl-preview').hidden = true; $('#dock').classList.remove('open'); if ($('#tl-head')) $('#tl-head').hidden = true; }
   TL.sig = ''; renderStrip();
 }
 $('#tl-video').addEventListener('ended', () => tlPlayAt(TL.i + 1));

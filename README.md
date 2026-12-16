@@ -37,12 +37,24 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 ## Joining scenes together
 
 - **Start where the previous scene ended.** Tick this under a scene's prompt and it opens on the last frame of the take you chose in the scene before, so the two clips join without a jump. The frame is captured automatically when you choose a take. If the earlier scene has no chosen take, generation is blocked before anything is spent. Character photos are not sent with a continuing scene, because Sand.ai does not allow a start frame and reference photos together.
-- **The timeline along the bottom** shows the current episode's scenes sized by length, each with its video once generated. "Play all" plays them in order in a small preview, with a playhead moving across the timeline; it starts from the scene you have selected. It uses the take you chose for each scene, or the newest finished take if you have not chosen yet. A scene with no video shows a brief card so you can see the gap. Click any scene on the timeline to jump to it. A tick marks a chosen take, and a bar on the left edge marks a scene that continues from the one before.
+- **The timeline along the bottom** shows the current episode's scenes sized by length, each with its video once generated. "Play all" plays them in order in a small preview, with a playhead moving across the timeline; it starts from the scene you have selected. The preview sits inside the timeline bar, so it never covers the scene or the characters. It uses the take you chose for each scene, or the newest finished take if you have not chosen yet. A scene with no video shows a brief card so you can see the gap. Click any scene on the timeline to jump to it. A tick marks a chosen take, and a bar on the left edge marks a scene that continues from the one before.
 - **Watch & download** plays the chosen takes in order and downloads them: a ZIP of the clips numbered in order with your voice-over notes, or one joined video when ffmpeg is available on the server.
 
 ## Editing shots
 
 When a prompt has timed shots, "Edit shots" lists them as rows you can reorder, retime, add or remove. Times are recalculated so they follow one another, and the clip length follows the total. Any change the app makes to a prompt (Refine, outlines, shots, going back to a take) can be undone with "Undo last change".
+
+## Setting up references the way the guide asks
+
+Sand.ai's prompt guide asks for three things for each reference, and the app is built around them:
+
+1. **Name the subject, and use the same name every time.** That is the name on each card.
+2. **Say what to keep.** Face, hairstyle, clothing, shoes, accessories and body proportions for a person; layout and furniture for a place; shape, color and markings for a prop.
+3. **Say what to leave out**, such as the pose, background and layout of the reference picture, so the scene is free to stage its own.
+
+Open "details" on a character to tick these. Ticking rewrites the note in the guide's wording ("Keep the face and clothing. Leave out the pose and background."), and a line under each card shows what is still missing: a file, what to keep, what to leave out, and a label for each view. You can also type the note yourself.
+
+The guide says to tell people apart by position when they share a picture ("on the left", "on the right"), which is what the view label is for. It does not mention character sheets or how many angles to use. As a convenience, a file's view label can be set to "a sheet showing several views; use the design only, not the layout", which follows the guide's advice to leave out a reference's layout.
 
 ## What the app does for you
 

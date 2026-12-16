@@ -270,12 +270,21 @@ body{padding-bottom:0}
 #strip button.link{border-left:3px solid var(--accent)}
 #strip button .tick{position:absolute;top:3px;right:3px;background:var(--ok);color:#fff;border-radius:50%;width:15px;height:15px;font-size:10px;line-height:15px;text-align:center}
 #strip .head{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--bad);pointer-events:none;z-index:2;border-radius:2px}
-#tl-preview{position:fixed;right:24px;bottom:104px;z-index:40;width:min(250px,28vw);background:#111;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}
-#tl-preview video{display:block;width:100%;max-height:60vh;background:#000}
-#tl-card{aspect-ratio:9/16;max-height:60vh;display:flex;align-items:center;justify-content:center;text-align:center;color:#c9c9dd;padding:16px;font-size:13px}
-#tl-preview .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;font-size:12px;padding:6px 10px}
+/* The preview sits inside the timeline bar, so it never covers the panels above. */
+#tl-preview{flex:none;width:150px;background:#111;border-radius:9px;overflow:hidden;align-self:stretch;display:flex;flex-direction:column}
+#tl-preview video{display:block;width:100%;height:232px;object-fit:contain;background:#000}
+#tl-card{height:232px;display:flex;align-items:center;justify-content:center;text-align:center;color:#c9c9dd;padding:12px;font-size:12px}
+#tl-preview .bar{display:flex;justify-content:space-between;align-items:center;gap:6px;color:#fff;font-size:11px;padding:4px 8px}
 #tl-preview .bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tl-preview .x{color:#fff}
+#dock.open #strip{height:120px}
+.picks{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.picks span.h{color:var(--mute);min-width:62px}
+.picks button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:1px 8px;font-size:11px;cursor:pointer;color:var(--mute)}
+.picks button.on{background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.ready{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px}
+.ready span{color:var(--mute)}.ready span.y{color:var(--ok)}
+
 
 /* ---------- naming many uploads at once ---------- */
 .taggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;max-height:60vh;overflow:auto;padding:2px}

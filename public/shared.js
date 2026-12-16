@@ -7,9 +7,18 @@
   var LIMITS = { image: 10, video: 5, audio: 5, total: 20, mediaSeconds: 30 };
   var KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio' };
   // What a reference is, and the note the app writes for it unless you change it.
-  var KINDS = { person: ['Person', 'Keep the face, hair and build.'], place: ['Place', 'Keep the layout and furniture.'], prop: ['Prop', 'Keep its shape and finish.'],
+  var KINDS = { person: ['Person', 'Keep the face, hairstyle, clothing and body proportions. Leave out the pose, background and layout.'], place: ['Place', 'Keep the layout and furniture.'], prop: ['Prop', 'Keep its shape, color and markings.'],
     style: ['Look or style', 'Keep the visual style only, not the content.'], camera: ['Camera move', 'Keep only the camera motion.'], sound: ['Sound', 'Keep the sound.'] };
-
+  // Sand.ai's guide says each reference note should state what to keep and what to leave out. These are the choices
+  // offered for each kind of reference; ticking them writes the note.
+  var KEEP = { person: ['face', 'hairstyle', 'clothing', 'shoes', 'accessories', 'body proportions'], place: ['layout', 'furniture', 'lighting', 'colors'], prop: ['shape', 'color', 'material', 'markings'],
+    style: ['visual style', 'color palette', 'texture'], camera: ['camera motion', 'framing'], sound: ['voice', 'melody', 'rhythm'] };
+  var LEAVE = { person: ['pose', 'background', 'layout'], place: ['people', 'time of day'], prop: ['background', 'hands holding it'], style: ['subject matter'], camera: ['subject', 'setting'], sound: ['words'] };
+  function joinList(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]; }
+  function composeNote(kind, keep, leave) {
+    keep = (keep || []).filter(function (x) { return (KEEP[kind] || []).indexOf(x) >= 0; }); leave = (leave || []).filter(function (x) { return (LEAVE[kind] || []).indexOf(x) >= 0; });
+    return [keep.length ? 'Keep the ' + joinList(keep) + '.' : '', leave.length ? 'Leave out the ' + joinList(leave) + '.' : ''].filter(Boolean).join(' ');
+  }
   // Optional camera and look choices. Only the ones you pick are written into the prompt.
   var LOOK = {
     size: ['Shot size', ['Extreme close-up', 'Close-up', 'Medium close-up', 'Medium shot', 'Wide shot', 'Extreme wide shot']],
@@ -265,6 +274,6 @@
     return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame) };
   }
 
-  var api = { LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS };
+  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);

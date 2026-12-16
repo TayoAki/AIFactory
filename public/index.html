@@ -52,18 +52,19 @@
   </section>
 </main>
 <div id="dock" hidden>
+  <div id="tl-preview" hidden><video id="tl-video" playsinline></video><div id="tl-card" hidden></div><div class="bar"><span id="tl-cap"></span><button class="x" id="tl-close" title="Close">×</button></div></div>
   <button class="btn primary" id="tl-play" title="Play this episode's scenes in order">▶ Play all</button>
   <span class="mini" id="tl-time"></span>
   <div id="strip"></div>
 </div>
-<div id="tl-preview" hidden><video id="tl-video" playsinline></video><div id="tl-card" hidden></div><div class="bar"><span id="tl-cap"></span><button class="x" id="tl-close" title="Close">×</button></div></div>
+
 <div id="toast" hidden></div>
-<datalist id="views"><option value="front view"><option value="side view"><option value="back view"><option value="on the left"><option value="on the right"></datalist>
+<datalist id="views"><option value="front view"><option value="side view"><option value="back view"><option value="on the left"><option value="on the right"><option value="a sheet showing several views; use the design only, not the layout"></datalist>
 <div class="ac" id="ac" hidden></div>
 <dialog id="dlg"><div class="in" id="dlg-in"></div></dialog>
 <dialog id="libdlg" class="wide"><div class="in">
   <h2>Characters &amp; references: details</h2>
-  <p class="hint">Each one has a name, what to keep about it, and one or more files. Add several angles of the same person, or share one picture between two people and say where each stands.</p>
+  <p class="hint">Sand.ai's prompt guide asks for three things per reference: <b>name the subject</b> and use that name every time, <b>say what to keep</b> (face, hairstyle, clothing…), and <b>say what to leave out</b> (pose, background, layout). Tick the choices and the note is written for you. If two people share one picture, say where each stands. For a sheet with several views in one image, pick the "sheet" label for that file.</p>
   <div id="lib-msg"></div>
   <div class="lib" id="lib"></div>
   <div class="acts"><button class="btn" id="lib-add">+ Upload</button><button class="btn" id="lib-new">+ New without a file</button><span class="grow"></span><button class="btn primary" id="lib-done">Done</button></div>

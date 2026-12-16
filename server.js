@@ -517,6 +517,10 @@ const server = http.createServer(async (req, res) => {
         }
         if (typeof b.kind === 'string' && SH.KINDS[b.kind]) { if (!s.note || s.note === SH.KINDS[s.kind][1]) s.note = s.named ? SH.KINDS[b.kind][1] : ''; s.kind = b.kind; }
         if (typeof b.aliases === 'string') s.aliases = b.aliases.slice(0, 200);
+        if (Array.isArray(b.keep) || Array.isArray(b.leave)) { // ticked choices rewrite the note in the guide's form
+          s.keep = (Array.isArray(b.keep) ? b.keep : s.keep || []).filter((x) => (SH.KEEP[s.kind] || []).includes(x)); s.leave = (Array.isArray(b.leave) ? b.leave : s.leave || []).filter((x) => (SH.LEAVE[s.kind] || []).includes(x));
+          s.note = SH.composeNote(s.kind, s.keep, s.leave);
+        }
         if (typeof b.note === 'string') s.note = b.note.slice(0, 400);
         if (newTag && newTag !== s.tag) {
           const re = new RegExp('(^|[^A-Za-z0-9_@.])@' + s.tag + '(?![A-Za-z0-9_])', 'gi'); // keep prompts pointing at the renamed tag
