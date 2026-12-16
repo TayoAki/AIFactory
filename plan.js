@@ -67,12 +67,13 @@ function findCast(text) {
 
 // ----- AI planning -----
 const SYSTEM = `You plan short video scenes for the MAGI-2 video model. Reply with JSON only, no prose and no code fences, in exactly this shape:
-{"characters":[{"name":"","kind":"person|place|prop","note":""}],"scenes":[{"name":"","episode":1,"seconds":8,"prompt":""}]}
+{"title":"","summary":"","characters":[{"name":"","kind":"person|place|prop","note":""}],"scenes":[{"name":"","episode":1,"seconds":8,"prompt":""}]}
 
 Rules:
 - "characters" lists every recurring person, place and prop that should look the same across scenes. "name" is how prompts call it (short, e.g. "NeNe", "the condo"). "note" says what to keep, e.g. "Keep the face, hair and build."
 - Each scene is one clip of 4 to 15 whole seconds. "name" is a short title. "prompt" describes what happens in plain, filmable sentences using the characters' exact names, with any dialogue as SPEAKER (delivery): "line".
 - Use at most 40 scenes.
+- "title" is the title of the series or film, taken from the text if it has one. "summary" is a short series bible in plain sentences: the premise and genre, a line starting "Treatment:" with the pace and visual style the writing suggests, and one line per main character with what they want.
 - A scene is one continuous stretch in one place and time, made of a few shots. Write its "prompt" as those shots in order, a sentence or two each, and set "seconds" to the total of their times.
 
 Decide the shots with these short-drama rules:
@@ -97,7 +98,7 @@ function clean(j) {
     .map((c) => { const kind = SH.KINDS[c.kind] ? c.kind : 'person'; return { name: String(c.name).trim().slice(0, 80), kind, note: String(c.note || SH.KINDS[kind][1]).slice(0, 400) }; });
   const scenes = (Array.isArray(j.scenes) ? j.scenes : []).filter((s) => s && String(s.prompt || '').trim()).slice(0, 80)
     .map((s, i) => ({ name: String(s.name || `Scene ${i + 1}`).slice(0, 80), episode: Math.max(1, Math.floor(Number(s.episode)) || 1), seconds: Math.max(4, Math.min(30, Math.round(Number(s.seconds)) || 8)), prompt: String(s.prompt).trim() }));
-  return { characters, scenes };
+  return { characters, scenes, title: String(j.title || '').trim().slice(0, 200), summary: String(j.summary || '').trim().slice(0, 8000) };
 }
 async function plan(text, mode, project) {
   text = String(text || '').trim(); if (text.length < 8) throw new Error('Paste a script, or type a sentence about the film you want.');

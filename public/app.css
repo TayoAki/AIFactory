@@ -366,3 +366,15 @@ body.adv .pwrap .rt{height:44vh}
 .rt.story .rt-in{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .rt.script{height:34vh}
 .rt.small{height:6.5em}
+
+/* projects */
+.projnew{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.projnew .btn{text-align:left;padding:14px;white-space:normal;height:auto}
+.projnew small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
+.projlist{margin-top:16px;border:1px solid var(--line);border-radius:10px;max-height:38vh;overflow:auto}
+.projlist .h{padding:8px 12px;font-weight:700;border-bottom:1px solid var(--line);background:#fafafd}
+.projlist .pj{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--line)}
+.projlist .pj:last-child{border-bottom:0}
+.projlist .pj small{display:block;color:var(--mute)}
+.projlist .pj.cur{background:var(--soft)}
+@media(max-width:800px){.projnew{grid-template-columns:1fr}}

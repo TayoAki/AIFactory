@@ -114,7 +114,12 @@ function loadProject() {
     }
     save();
   }
+  normalize();
+}
+// Fills in anything an older or hand-edited project file lacks.
+function normalize() {
   if (!P.subjects) migrateV1();
+  P.scenes = Array.isArray(P.scenes) ? P.scenes : []; P.rates = P.rates || { realtime: 0.08, batch: 0.05 }; P.aspectRatio = P.aspectRatio || '9:16'; P.pricingMode = P.pricingMode || 'realtime'; P.name = P.name || 'Untitled project';
   P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
@@ -143,6 +148,9 @@ function save() {
     fs.writeFile(tmp, JSON.stringify(P, null, 1), (e) => { if (!e) fs.rename(tmp, PFILE, () => {}); });
   }, 150);
 }
+const SHELVED = /^project-archived-\d+\.json$/;
+const generating = () => P.scenes.some((s) => s.takes.some((t) => ACTIVE.has(t.status)));
+function shelve() { clearTimeout(saveTimer); let f; do { f = `project-archived-${Date.now()}.json`; } while (fs.existsSync(path.join(DATA, f))); fs.writeFileSync(path.join(DATA, f), JSON.stringify(P, null, 1)); return f; }
 const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
@@ -588,9 +596,9 @@ const server = http.createServer(async (req, res) => {
       const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 20 * 1024 * 1024) return send(res, 400, { error: 'That document is larger than 20 MB.' }); chunks.push(c); }
       try { return send(res, 200, { text: docxText(Buffer.concat(chunks)) }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
-    if (M === 'POST' && p === '/api/plan') { // a proposal only; nothing is added until /api/plan/apply
+    if (M === 'POST' && p === '/api/plan') { // a proposal only; nothing is added until /api/plan/apply. b.fresh: it is for a new project, so the open one's story is left out
       const b = await readJson(req);
-      try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', P)); } catch (e) { return send(res, 400, { error: e.message }); }
+      try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', b.fresh ? { aspectRatio: P.aspectRatio, story: '' } : P)); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (M === 'POST' && p === '/api/setup/chat') { // the next setup question, with the summary so far; nothing is saved here
       const b = await readJson(req);
@@ -643,11 +651,31 @@ const server = http.createServer(async (req, res) => {
       P.media[id] = { file, name: `Last frame of ${f.s.name || 'scene'}`, mime: ct, kind: 'image', bytes: 0, duration: null, assetId: null, frameOf: f.t.id }; f.t.lastFrame = id; save();
       return send(res, 200, { id, media: P.media[id] });
     }
+    // ----- projects: one is open; the others wait as dated files in the data folder and can be opened again -----
+    if (M === 'GET' && p === '/api/projects') {
+      const list = [];
+      for (const f of fs.readdirSync(DATA)) {
+        if (!SHELVED.test(f)) continue;
+        try { const j = JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')), sc = Array.isArray(j.scenes) ? j.scenes : [];
+          list.push({ file: f, name: String(j.name || 'Untitled project'), scenes: sc.length, episodes: new Set(sc.map((s) => s.episode)).size, cast: Object.keys(j.subjects || {}).length, done: sc.filter((s) => s.chosen).length, savedAt: fs.statSync(path.join(DATA, f)).mtimeMs }); } catch (e) { /* not a project file */ }
+      }
+      list.sort((a, b) => b.savedAt - a.savedAt);
+      return send(res, 200, { current: { name: P.name, scenes: P.scenes.length, episodes: new Set(P.scenes.map((s) => s.episode)).size, cast: Object.keys(P.subjects).length, done: P.scenes.filter((s) => s.chosen).length }, others: list });
+    }
+    if (M === 'POST' && p === '/api/projects/open') { // swap: the open project is put away, the chosen one comes back
+      const b = await readJson(req), file = String(b.file || '');
+      if (!SHELVED.test(file)) return send(res, 400, { error: 'That is not a project file.' });
+      if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
+      let next; try { next = JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); } catch (e) { return send(res, 404, { error: 'That project could not be read.' }); }
+      if (!next || typeof next !== 'object' || !Array.isArray(next.scenes)) return send(res, 400, { error: 'That file is not a project.' });
+      shelve(); P = next; normalize(); fs.unlinkSync(path.join(DATA, file)); trash = null; save();
+      return send(res, 200, { ok: true, name: P.name });
+    }
     if (M === 'POST' && p === '/api/new-project') { // keeps the old project as a dated file in the data folder
       const b = await readJson(req);
-      if (P.scenes.some((s) => s.takes.some((t) => ACTIVE.has(t.status)))) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
-      clearTimeout(saveTimer); fs.writeFileSync(path.join(DATA, `project-archived-${Date.now()}.json`), JSON.stringify(P, null, 1));
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: '' };
+      if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
+      shelve();
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000) };
       trash = null; save(); return send(res, 200, { ok: true });
     }
 

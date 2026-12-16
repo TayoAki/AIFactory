@@ -806,50 +806,90 @@ function captureNeeded() { // any chosen take that the next scene wants to conti
 }
 
 // ---------- start from a script or an idea ----------
-function openPlanner(preText, preMode) {
+// A .txt, .md or .docx file as plain text.
+async function readScriptFile(f) {
+  if (/\.pdf$/i.test(f.name)) throw new Error('PDF files cannot be read here. Open the PDF, copy the text, and paste it in.');
+  if (/\.docx$/i.test(f.name)) { const r = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j.text; }
+  return f.text();
+}
+const SCRIPT_FILES = '.txt,.md,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+// opts.fresh: the plan becomes a new project (named opts.name unless the script has a title). opts.auto: plan straight away.
+function openPlanner(preText, preMode, opts) {
+  opts = opts || {};
   const ai = S.config.refineEngine === 'ai';
   const d = $('#dlg'); let proposal = null, text = preText || '', mode = preMode === 'idea' && ai ? 'idea' : 'script';
   const first = () => {
     d.className = 'wide';
-    $('#dlg-in').innerHTML = `<h2>Start from a script or an idea</h2><p class="hint">Paste a script and it is split into scenes with a proposed cast. ${ai ? 'Or type one sentence and a film is planned for you.' : 'Planning a film from a one-line idea needs the AI key; splitting a pasted script works without it.'} You review everything before anything is added.</p>
+    $('#dlg-in').innerHTML = `<h2>${opts.fresh ? 'New project from a script' : 'Start from a script or an idea'}</h2><p class="hint">Paste a script and it is split into scenes with a proposed cast. ${ai ? 'Or type one sentence and a film is planned for you.' : 'Planning a film from a one-line idea needs the AI key; splitting a pasted script works without it.'} You review everything before anything is added.</p>
       <div class="planbox"><textarea id="pl-text" data-rich="script" placeholder="Paste your script here, or type the idea for your film.">${esc(text)}</textarea></div>
       <div class="opt"><label><input type="radio" name="pl-mode" value="script" ${mode === 'script' ? 'checked' : ''}> This is a script: split it into scenes</label><label><input type="radio" name="pl-mode" value="idea" ${mode === 'idea' ? 'checked' : ''} ${ai ? '' : 'disabled'}> This is an idea: plan the film for me</label></div>
       <div id="pl-msg"></div>
       <div class="acts"><button class="btn" data-pl="file">Open a file (.txt, .md, .docx)…</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-pl="plan">Show me the plan</button></div>`;
   };
   const second = () => {
-    const eps = [...new Set(proposal.scenes.map((x) => x.episode))], secs = proposal.scenes.reduce((n, x) => n + x.seconds, 0), known = new Set(Object.values(S.project.subjects).flatMap((u) => SH.forms(u)));
-    $('#dlg-in').innerHTML = `<h2>Proposed plan</h2><p class="hint">${proposal.engine === 'ai' ? 'Planned by the AI model. Read it through; untick anything you do not want.' : 'Split using built-in rules: scene headings, starred lines or paragraphs. Names were guessed from speaker lines and repeated capitalized words, so untick any that are not characters.'}</p>
+    const eps = [...new Set(proposal.scenes.map((x) => x.episode))], secs = proposal.scenes.reduce((n, x) => n + x.seconds, 0), known = opts.fresh ? new Set() : new Set(Object.values(S.project.subjects).flatMap((u) => SH.forms(u)));
+    $('#dlg-in').innerHTML = `<h2>Proposed plan</h2>${opts.fresh ? `<label class="wzl" style="margin-top:0">Project name</label><input type="text" id="pl-name" style="width:100%;max-width:420px;padding:7px 8px;margin-bottom:10px" value="${esc(proposal.title || opts.name || 'Untitled project')}">` : ''}<p class="hint">${proposal.engine === 'ai' ? 'Planned by the AI model. Read it through; untick anything you do not want.' : 'Split using built-in rules: scene headings, starred lines or paragraphs. Names were guessed from speaker lines and repeated capitalized words, so untick any that are not characters.'}</p>
       <div class="cols"><div><div class="planlist"><div class="h">Cast and places (${proposal.characters.length})</div>${proposal.characters.map((c, i) => { const have = known.has(c.name.toLowerCase()); return `<label><input type="checkbox" data-c="${i}" ${have ? 'disabled' : 'checked'}><span>${esc(c.name)}<small>${have ? 'already in your project' : esc(SH.KINDS[c.kind][0])}</small></span></label>`; }).join('') || '<label><span class="mini">No names found. You can add characters afterwards.</span></label>'}</div></div>
       <div><div class="planlist"><div class="h">Scenes (${proposal.scenes.length}${eps.length > 1 ? ', ' + eps.length + ' episodes' : ''}) · ${secs} s · about ${money(secs * S.project.rates.realtime)} to generate once</div>${proposal.scenes.map((x, i) => `<label><input type="checkbox" data-s="${i}" checked><span><b>${esc(x.name)}</b> · ${x.seconds} s${eps.length > 1 ? ' · episode ' + x.episode : ''}<small>${esc(x.prompt.slice(0, 150))}${x.prompt.length > 150 ? '…' : ''}</small></span></label>`).join('')}</div></div></div>
-      <p class="mini">Scenes are added after the ones you already have. Nothing is generated or charged by adding them.</p>
-      <div class="acts"><button class="btn" data-pl="back">Back</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-pl="apply">Add to my project</button></div>`;
+      <p class="mini">${opts.fresh ? 'This becomes a new project. The one you have open now is kept under Projects.' : 'Scenes are added after the ones you already have.'} Nothing is generated or charged by adding them.</p>
+      <div class="acts"><button class="btn" data-pl="back">Back</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-pl="apply">${opts.fresh ? 'Create project' : 'Add to my project'}</button></div>`;
   };
   d.onchange = null; d.oncancel = null;
   d.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) return d.close();
     const a = b.dataset.pl; if (!a) return; const msg = (x) => { const m = $('#pl-msg'); if (m) m.innerHTML = `<div class="issues bad" style="margin-top:8px">${esc(x)}</div>`; };
     try {
-      if (a === 'file') chooseFiles('.txt,.md,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document', false, async (fs) => {
-        const f = fs[0];
-        try {
-          if (/\.pdf$/i.test(f.name)) return msg('PDF files cannot be read here. Open the PDF, copy the text, and paste it in.');
-          if (/\.docx$/i.test(f.name)) { const r = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }); const j = await r.json(); if (!r.ok) throw new Error(j.error); $('#pl-text').value = j.text; }
-          else $('#pl-text').value = await f.text();
-        } catch (err) { msg(err.message); }
-      });
-      else if (a === 'plan') { text = $('#pl-text').value; mode = ($('input[name=pl-mode]:checked') || {}).value || 'script'; b.disabled = true; b.textContent = 'Planning…'; try { proposal = await api('POST', '/api/plan', { text, mode }); if (!proposal.scenes.length) throw new Error('No scenes could be found in that text.'); second(); } catch (err) { b.disabled = false; b.textContent = 'Show me the plan'; msg(err.message); } }
+      if (a === 'file') chooseFiles(SCRIPT_FILES, false, async (fs) => { try { $('#pl-text').value = await readScriptFile(fs[0]); if (opts.fresh && !opts.name) opts.name = fs[0].name.replace(/\.[a-z0-9]+$/i, ''); } catch (err) { msg(err.message); } });
+      else if (a === 'plan') { text = $('#pl-text').value; mode = ($('input[name=pl-mode]:checked') || {}).value || 'script'; b.disabled = true; b.textContent = ai ? 'Reading your script…' : 'Planning…'; try { proposal = await api('POST', '/api/plan', { text, mode, fresh: !!opts.fresh }); if (!proposal.scenes.length) throw new Error('No scenes could be found in that text.'); second(); } catch (err) { b.disabled = false; b.textContent = 'Show me the plan'; msg(err.message); } }
       else if (a === 'back') first();
       else if (a === 'apply') {
         const chars = proposal.characters.filter((c, i) => { const x = $(`#dlg-in [data-c="${i}"]`); return x && x.checked; }), scenes = proposal.scenes.filter((x, i) => $(`#dlg-in [data-s="${i}"]`).checked);
-        await flush(); const r = await api('POST', '/api/plan/apply', { characters: chars, scenes }); d.close(); await sync(); if (r.first) select(r.first);
+        await flush(); b.disabled = true;
+        if (opts.fresh) { await api('POST', '/api/new-project', { name: ($('#pl-name').value || '').trim() || 'Untitled project', story: proposal.summary || '' }); store.set('guideDone', '0'); sel = null; checked.clear(); }
+        const r = await api('POST', '/api/plan/apply', { characters: chars, scenes }); d.close(); await sync(); if (r.first) select(r.first);
         toast(`Added ${plural(r.scenes, 'scene')}${r.characters ? ' and ' + plural(r.characters, 'character') : ''}. Drop a photo on each character to keep them consistent.`, null, null, 9000);
       }
     } catch (err) { showError(err); }
   };
-  first(); d.showModal();
+  first(); d.showModal(); if (opts.auto && text.trim()) $('[data-pl=plan]').click();
 }
 $('#startfrom').onclick = () => openPlanner();
+
+// ---------- projects: start one, or go back to an earlier one ----------
+async function openProjects() {
+  const d = $('#dlg'), ai = S.config.refineEngine === 'ai'; let list;
+  try { await flush(); list = await api('GET', '/api/projects'); } catch (e) { return showError(e); }
+  const line = (x) => `${plural(x.scenes, 'scene')}${x.episodes > 1 ? ', ' + x.episodes + ' episodes' : ''} · ${plural(x.cast, 'character')}${x.done ? ' · ' + x.done + ' done' : ''}`;
+  const ago = (ms) => { const m = Math.max(0, (Date.now() - ms) / 60000); return m < 60 ? 'just now' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(ms).toLocaleDateString(); };
+  d.className = 'wide';
+  $('#dlg-in').innerHTML = `<h2>Projects</h2><p class="hint">Start something new, or go back to an earlier project. Starting or opening one puts the current project away; nothing is deleted.</p>
+    <div class="projnew">
+      <button class="btn" data-pj="script"><b>From a script</b><small>Upload a .docx, .txt or .md. ${ai ? 'It is read and organized into episodes, scenes and a cast for you to check.' : 'It is split into scenes with a proposed cast, by its scene headings.'}</small></button>
+      <button class="btn" data-pj="questions"><b>${ai ? 'Answer a few questions' : 'Step by step'}</b><small>${ai ? 'A short interview sets up the series, then you add the cast and their pictures.' : 'Name the series, add the cast and their pictures, then write the scenes.'}</small></button>
+      <button class="btn" data-pj="empty"><b>Empty project</b><small>One blank scene and no cast.</small></button>
+    </div>
+    <div id="pj-msg"></div>
+    <div class="projlist"><div class="h">Your projects</div>
+      <div class="pj cur"><span><b>${esc(list.current.name)}</b><small>${line(list.current)}</small></span><span class="mini">open now</span></div>
+      ${list.others.map((x) => `<div class="pj"><span><b>${esc(x.name)}</b><small>${line(x)} · put away ${ago(x.savedAt)}</small></span><button class="btn small" data-pj="open" data-file="${esc(x.file)}">Open</button></div>`).join('')}
+    </div>
+    <div class="acts"><button class="btn" data-x="0">Close</button></div>`;
+  const fresh = async (name) => { await api('POST', '/api/new-project', { name: name || 'Untitled project' }); store.set('guideDone', '0'); sel = null; checked.clear(); await sync(); };
+  const msg = (x) => { $('#pj-msg').innerHTML = `<div class="issues bad" style="margin-top:10px">${esc(x)}</div>`; };
+  d.onchange = null; d.oninput = null; d.oncancel = null;
+  d.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) return d.close();
+    try {
+      const a = b.dataset.pj;
+      if (a === 'script') chooseFiles(SCRIPT_FILES, false, async (fs) => { try { const text = await readScriptFile(fs[0]); if (!text.trim()) return msg('That file has no text in it.'); d.close(); openPlanner(text, 'script', { fresh: true, auto: true, name: fs[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') }); } catch (err) { msg(err.message); } });
+      else if (a === 'questions') { b.disabled = true; await fresh(); d.close(); seriesSetup(0); }
+      else if (a === 'empty') { b.disabled = true; await fresh(); d.close(); toast('New project started. The one before is kept under Projects.'); }
+      else if (a === 'open') { b.disabled = true; const r = await api('POST', '/api/projects/open', { file: b.dataset.file }); sel = null; checked.clear(); d.close(); await sync(); toast(`Opened "${r.name}".`); }
+    } catch (err) { b.disabled = false; msg(err.message); }
+  };
+  d.showModal();
+}
+$('#projects').onclick = openProjects;
 
 // ---------- series setup: the same things as the main screen, one step at a time ----------
 const SHEET = 'a sheet showing several views; use the design only, not the layout';
@@ -1002,10 +1042,6 @@ $('#pmode').addEventListener('click', (e) => { const m = e.target.dataset.m; if 
 for (const [id, k] of [['r-rt', 'realtime'], ['r-b', 'batch']]) $('#' + id).addEventListener('change', (e) => { const v = Number(e.target.value); if (!(v >= 0)) return; S.project.rates[k] = v; api('PATCH', '/api/project', { rates: S.project.rates }).catch(showError); repriced(); });
 function setAdv(on) { document.body.classList.toggle('adv', on); $('#advtoggle').classList.toggle('on', on); $('#advtoggle').textContent = on ? 'Advanced: on' : 'Advanced'; store.set('adv', on ? '1' : '0'); if (S) { renderList(); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } totals(); } }
 $('#advtoggle').onclick = () => setAdv(!adv());
-$('#newproj').onclick = async () => {
-  if (!await ask('<h2>Start a new, empty project?</h2><p>The current project is kept as a dated file in the data folder, and its videos stay in data/videos. The screen starts fresh with one empty scene and no characters.</p>', 'Start new project')) return;
-  try { await flush(); await api('POST', '/api/new-project', { name: 'Untitled project' }); store.set('guideDone', '0'); sel = null; checked.clear(); await sync(); seriesSetup(0); } catch (e) { showError(e); }
-};
 
 // ---------- loading and polling ----------
 // Full reload after a structural change. quiet = data only (used while the details dialog is open).

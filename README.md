@@ -26,6 +26,16 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Watch episode" plays your chosen takes in order.
 
+## Projects: starting one and going back to another
+
+"Projects" at the top is where you start something new and where earlier projects live.
+
+- **From a script.** Upload a .docx, .txt or .md file. With an AI key it is read and organized into episodes, scenes and a cast, with a title and a short series summary; without one it is split by its scene headings and "Episode" lines. You see the plan, untick anything you do not want, and press "Create project". Nothing is generated or charged. PDF files cannot be read; paste the text instead.
+- **Answer a few questions.** Starts a new project and opens the series setup below.
+- **Empty project.** One blank scene and no cast.
+
+One project is open at a time. Starting or opening another puts the current one away as a file in the data folder; it stays in the list under "Your projects" with an Open button. Nothing is deleted.
+
 ## Setting up a series, step by step
 
 "Series setup" at the top walks through the same things in four steps, and opens by itself on a new, empty project:
@@ -104,7 +114,7 @@ The "Advanced" button reveals the rest:
 
 - Per scene, under "More for this scene": episode, input type, sound, Sand.ai's own prompt rewriting (turn it off to send a timed prompt exactly as written), seed, outlines, camera and look choices (shot size, angle, movement, lens, style, color; only what you pick is added to the prompt), a note per character for this scene only (such as an outfit), start and end pictures, and voice-over notes for your edit.
 - In the scene list: tick several scenes to change or generate them together; duplicate and reorder.
-- At the top: clip shape, batch pricing ($0.05 per second, slower, no guaranteed finish time) and editable prices, and "New project".
+- At the top: clip shape, batch pricing ($0.05 per second, slower, no guaranteed finish time) and editable prices.
 - On takes: what was sent, compared line by line with the take before; download; remove; seed.
 - "Edit details" on the right: other names a character goes by, what to keep, a label for each view (front, side, back), and sharing one picture between two people ("on the left", "on the right").
 
@@ -127,7 +137,7 @@ Sign-in lasts 14 days, the cookie is HTTP-only, and repeated wrong passwords are
 
 ## Where things are kept
 
-- `data/project.json`: your project. "New project" keeps the old one as a dated file beside it.
+- `data/project.json`: the project that is open. Projects you have put away are dated files beside it (`project-archived-….json`), listed under "Projects".
 - `data/uploads/`: your photos and clips. Each is uploaded to Sand.ai once, the first time a scene uses it.
 - `data/videos/`: finished takes, saved as soon as they are ready.
 
