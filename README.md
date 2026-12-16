@@ -26,6 +26,45 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Watch episode" plays your chosen takes in order.
 
+## Projects: starting one and going back to another
+
+"Projects" at the top is where you start something new and where earlier projects live.
+
+- **From a script.** Upload a .docx, .txt or .md file. With an AI key it is read and organized into episodes, scenes and a cast, with a title and a short series summary; without one it is split by its scene headings and "Episode" lines. You see the plan, untick anything you do not want, and press "Create project". Nothing is generated or charged. PDF files cannot be read; paste the text instead.
+- **Answer a few questions.** Starts a new project and opens the series setup below.
+- **Empty project.** One blank scene and no cast.
+
+One project is open at a time. Starting or opening another puts the current one away as a file in the data folder; it stays in the list under "Your projects" with an Open button. Nothing is deleted.
+
+## Setting up a series, step by step
+
+"Series setup" at the top walks through the same things in four steps, and opens by itself on a new, empty project:
+
+1. **Your series.** With an AI key set, this is a short interview: it asks one question at a time (what it is about, the lead, the others, the places, the format, the style, how episode 1 opens) and a summary fills in beside it. Say "you decide" to let it choose, and press "Use this and continue" when it looks right; nothing is saved before that. Without a key, or if you prefer, it is a short form: the name, the shape of the video, and a few sentences about the story.
+2. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions.
+3. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out.
+4. **First episode.** Plan scenes from your story or a script, or go straight to writing scene 1.
+
+Everything is saved as you go, so you can stop at any step. Nothing is generated or charged.
+
+## Short-drama rules behind the AI writing
+
+With an AI key set, the setup questions, scene planning and Refine follow a set of short-drama rules: no cut without new information, nothing static for more than 6 seconds, every line of dialogue kept word for word and split across shots when it is long, reactions shown as something physical, closer framing as a conflict rises, and key actions in three beats (wind-up, action, result). Each shot names its subject, action, camera, light and sound, in one of three treatments: general, high impact, or slow and cinematic. The treatment you choose in setup is saved in the series story and followed from then on.
+
+The rules are in `drama.js`, adapted from LuxReal's open-source short-drama-skills (see `THIRD_PARTY.md`). They are applied inside this app's own prompt layout, so timed shots still set the clip length and can still be edited.
+
+## The writing boxes
+
+The scene prompt, the series story, the script box and the voice-over notes use the TipTap editor in plain-text mode. What you type is exactly what is saved and sent, with no formatting to strip. Recognized names are tinted inside the text (grey when someone is left out of the scene), pasted text keeps its blank lines, and undo covers your typing.
+
+The editor is one bundled file, `public/vendor/richtext.js`, so there is still nothing to install to run the app. To rebuild it after changing `tools/editor/src.js`: run `npm install` and `npm run build` in `tools/editor`. If the file fails to load, the boxes fall back to ordinary text areas.
+
+## Showing only who is in the scene
+
+Above the cast on the right, "This scene" narrows the list to the characters in the scene you have open, and "Everyone" shows the whole cast. Uploads that still need a name always show.
+
+Under it, a line shows what the open scene sends against what MAGI-2 accepts in one clip: 10 photos, 5 videos and 5 audio clips. When a scene goes over, the extra files are left out, the line turns amber, and the characters affected are outlined.
+
 ## Starting from a script or an idea
 
 "Start from a script or idea" at the top takes a pasted script, or a .txt, .md or .docx file, and proposes the scenes and the cast. You tick what you want and add it; nothing is generated or charged by importing.
@@ -67,7 +106,7 @@ The guide says to tell people apart by position when they share a picture ("on t
 ## Refine: two engines
 
 - **Built-in (no setup).** Arranges your sentences into timed shots and adds the standard sections. It reorganizes; it does not rewrite.
-- **AI rewrite (optional).** Put an Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and restart. Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Select part of a prompt first to refine only that part. The same key lets "Start from a script or idea" plan a film from one sentence. Each use costs a small amount on that account. Read the result before accepting it.
+- **AI rewrite (optional).** Put an OpenRouter key after `OPENROUTER_API_KEY=` in `.env` and restart (an Anthropic key after `ANTHROPIC_API_KEY=` works too; `AI_MODEL` changes the model). Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Select part of a prompt first to refine only that part. The same key powers the series setup questions and lets "Start from a script or idea" plan a film from one sentence. Each use costs a small amount on that account. Read the result before accepting it.
 
 ## Advanced
 
@@ -75,7 +114,7 @@ The "Advanced" button reveals the rest:
 
 - Per scene, under "More for this scene": episode, input type, sound, Sand.ai's own prompt rewriting (turn it off to send a timed prompt exactly as written), seed, outlines, camera and look choices (shot size, angle, movement, lens, style, color; only what you pick is added to the prompt), a note per character for this scene only (such as an outfit), start and end pictures, and voice-over notes for your edit.
 - In the scene list: tick several scenes to change or generate them together; duplicate and reorder.
-- At the top: clip shape, batch pricing ($0.05 per second, slower, no guaranteed finish time) and editable prices, and "New project".
+- At the top: clip shape, batch pricing ($0.05 per second, slower, no guaranteed finish time) and editable prices.
 - On takes: what was sent, compared line by line with the take before; download; remove; seed.
 - "Edit details" on the right: other names a character goes by, what to keep, a label for each view (front, side, back), and sharing one picture between two people ("on the left", "on the right").
 
@@ -90,7 +129,7 @@ Prices default to Sand.ai's published $0.08 per second. The top bar shows the to
 The app can run on a host so you can use it from anywhere. Online, it always requires a password:
 
 - Set `APP_PASSWORD` (8 characters or more). The server refuses to start online without it, because anyone who reaches the app can spend money with your Sand.ai key.
-- Set `SAND_API_KEY`, and `ANTHROPIC_API_KEY` if you use the AI rewrite, in the host's Variables. Never put keys in the code or the repository.
+- Set `SAND_API_KEY`, and `OPENROUTER_API_KEY` if you use the AI writing, in the host's Variables. Never put keys in the code or the repository.
 - Set `DATA_DIR` to a persistent volume (for example `/data`), or your project, uploads and videos are lost on every redeploy.
 - On Railway the public address is allowed automatically. On other hosts set `ALLOWED_HOSTS` to your domain.
 
@@ -98,7 +137,7 @@ Sign-in lasts 14 days, the cookie is HTTP-only, and repeated wrong passwords are
 
 ## Where things are kept
 
-- `data/project.json`: your project. "New project" keeps the old one as a dated file beside it.
+- `data/project.json`: the project that is open. Projects you have put away are dated files beside it (`project-archived-….json`), listed under "Projects".
 - `data/uploads/`: your photos and clips. Each is uploaded to Sand.ai once, the first time a scene uses it.
 - `data/videos/`: finished takes, saved as soon as they are ready.
 
@@ -106,4 +145,4 @@ Your keys stay in `.env` (or the host's Variables) and are never sent to the bro
 
 ## Not yet tested against the live services
 
-The Sand.ai requests follow its documentation as of December 2026 and were tested against a stand-in server, as was the AI rewrite. Generate one short scene first. The least certain parts are uploading video and audio references, the seed reported on a finished take, and the default AI model name (`REFINE_MODEL` in `.env` changes it).
+The Sand.ai requests follow its documentation as of December 2026 and were tested against a stand-in server. Generate one short scene first. The least certain parts are uploading video and audio references and the seed reported on a finished take. The AI writing (setup questions, planning, Refine) was run for real through OpenRouter.

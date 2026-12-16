@@ -297,3 +297,84 @@ body{padding-bottom:0}
 .tagcard select{width:100%;font-size:12px}
 .tagcard .fn{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px}
 .tagcard .same{color:var(--ok);margin-top:4px;min-height:15px}
+
+/* cast panel: who is shown, and what the open scene sends against the model's limits */
+.castbar{padding:8px 8px 0;display:flex}
+.castbar .seg{flex:1}.castbar .seg button{flex:1;font-size:12px;padding:5px 6px}
+.meter{margin:8px 8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fafafd;font-size:12px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.meter .t{flex-basis:100%;font-size:11px}
+.meter b{color:var(--ink)}
+.meter .full,.meter .full b{color:var(--warn)}
+.meter.over{border-color:#e0a800;background:var(--warnbg)}
+.meter .warnt{flex-basis:100%}
+.cc.overlimit{border-color:#e0a800}
+/* series setup */
+.wzsteps{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.wzsteps span{flex:1;min-width:120px;display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:9px;color:var(--mute);font-size:12px}
+.wzsteps span b{width:20px;height:20px;border-radius:50%;background:var(--soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none;font-size:11px}
+.wzsteps span.now{border-color:var(--accent);color:var(--ink);font-weight:600}
+.wzsteps span.done b{background:var(--okbg);color:var(--ok)}
+.wzl{display:block;font-weight:600;margin:12px 0 4px}
+#wz-name,#wz-ratio{width:100%;max-width:420px;padding:7px 8px}
+#wz-story{font:14px/1.5 inherit}
+.wzsug{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.wzrows{max-height:50vh;overflow:auto}
+.wzrow{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.wzrow input[type=text]{flex:1;min-width:0;padding:6px 8px;font-weight:600}
+.wzrow.add{border-bottom:0}.wzrow.add input[type=text]{font-weight:400}
+.wzgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;max-height:46vh;overflow:auto;padding:2px}
+.wzcard{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px}
+.wzcard.unnamed{border-color:#e0a800;background:#fffbee}
+.wzcard.over{border-color:var(--accent);background:var(--soft)}
+.wzcard>input[type=text]{width:100%;padding:6px 8px;font-weight:600}
+.wzfiles{margin:8px 0 6px}
+.wzfile{display:flex;gap:6px;align-items:center;margin-bottom:5px}
+.wzfile select{flex:1;min-width:0;font-size:12px}
+.wzchoice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wzchoice .btn{text-align:left;padding:14px;white-space:normal;height:auto}
+.wzchoice small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
+@media(max-width:700px){.wzchoice{grid-template-columns:1fr}}
+
+/* series setup: the interview */
+.wzchat{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+.wzchat .talk{display:flex;flex-direction:column;min-height:0}
+.wzchat .msgs{height:44vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafafd;display:flex;flex-direction:column;gap:8px}
+.wzchat .msg{max-width:85%;padding:8px 11px;border-radius:12px;background:#fff;border:1px solid var(--line);white-space:pre-wrap;font-size:14px;line-height:1.45}
+.wzchat .msg.me{align-self:flex-end;background:var(--accent);border-color:var(--accent);color:#fff}
+.wzchat .msg.wait{color:var(--mute);font-style:italic}
+.wzchat .say{display:flex;gap:8px;margin-top:8px;align-items:flex-end}
+.wzchat .say textarea{font:14px/1.4 inherit;resize:none}
+.wzchat .sofar{border:1px solid var(--line);border-radius:10px;padding:10px;height:calc(44vh + 62px);overflow:auto;font-size:13px}
+.wzchat .sofar .h{font-weight:700;margin-bottom:8px}
+.wzchat .f{margin-bottom:9px}.wzchat .f small{display:block;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.wzchat .tag{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:1px 8px;margin:0 4px 4px 0;background:var(--soft);color:var(--accent);font-weight:600;font-size:12px}
+.wzchat .story{white-space:pre-wrap;line-height:1.45}
+@media(max-width:800px){.wzchat{grid-template-columns:1fr}.wzchat .sofar{height:auto}}
+
+/* the text editor (TipTap, plain text) that sits over a textarea */
+.rt{border:1px solid var(--line);border-radius:8px;background:#fff;overflow-y:auto;resize:vertical;cursor:text;height:9em;min-height:4.5em}
+.rt:focus-within{border-color:var(--accent)}
+.rt-in{outline:none;padding:8px;min-height:100%;box-sizing:border-box;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:break-word;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4}
+.rt-in p{margin:0;min-height:1.5em}
+.rt-in p.is-editor-empty:first-child::before{content:attr(data-placeholder);color:#9a9bb0;float:left;height:0;pointer-events:none}
+.rt-mark{background:#e4dbfd;border-radius:3px}
+.rt-mark.off{background:#e9e9ee}
+.pwrap .rt{border:0;height:36vh;min-height:170px}
+body.adv .pwrap .rt{height:44vh}
+.pwrap .rt-in{padding:10px;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
+.rt.story{height:11em}
+.rt.story .rt-in{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.rt.script{height:34vh}
+.rt.small{height:6.5em}
+
+/* projects */
+.projnew{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.projnew .btn{text-align:left;padding:14px;white-space:normal;height:auto}
+.projnew small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
+.projlist{margin-top:16px;border:1px solid var(--line);border-radius:10px;max-height:38vh;overflow:auto}
+.projlist .h{padding:8px 12px;font-weight:700;border-bottom:1px solid var(--line);background:#fafafd}
+.projlist .pj{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--line)}
+.projlist .pj:last-child{border-bottom:0}
+.projlist .pj small{display:block;color:var(--mute)}
+.projlist .pj.cur{background:var(--soft)}
+@media(max-width:800px){.projnew{grid-template-columns:1fr}}

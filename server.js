@@ -5,14 +5,15 @@ const http = require('http'), fs = require('fs'), fsp = fs.promises, path = requ
 const ROOT = __dirname;
 const SH = require('./public/shared.js');
 const { refine } = require('./refine.js');
-const { plan, docxText } = require('./plan.js');
+const { plan, docxText, findCast } = require('./plan.js');
+const llm = require('./llm.js'), { interview } = require('./setup.js');
 const zlib = require('zlib'), { spawn, spawnSync } = require('child_process');
 
 (function loadEnv() {
   try {
     for (const line of fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
+      if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
     }
   } catch (e) { /* no .env yet */ }
 })();
@@ -45,15 +46,33 @@ function sessionSecret() {
   if (!SECRET || SECRET.length < 32) { SECRET = crypto.randomBytes(32).toString('hex'); try { fs.writeFileSync(f, SECRET, { mode: 0o600 }); } catch (e) {} }
   return SECRET;
 }
-const sign = (exp) => crypto.createHmac('sha256', sessionSecret() + '|' + PASSWORD).update(String(exp)).digest('hex');
+const sign = (exp, sid) => crypto.createHmac('sha256', sessionSecret() + '|' + PASSWORD).update(exp + '.' + sid).digest('hex');
+// Signing out ends that session on the server too, so a copied cookie stops working. Kept in the data folder until each would have expired.
+const REVOKED_FILE = path.join(DATA, '.revoked-sessions');
+let revoked = {}; try { const r = JSON.parse(fs.readFileSync(REVOKED_FILE, 'utf8')); if (r && typeof r === 'object') revoked = r; } catch (e) {}
+function revoke(sid, exp) {
+  const now = Date.now(); for (const k of Object.keys(revoked)) if (!(revoked[k] > now)) delete revoked[k];
+  revoked[sid] = Number(exp); try { fs.writeFileSync(REVOKED_FILE, JSON.stringify(revoked), { mode: 0o600 }); } catch (e) {}
+}
+const SESSION_RE = /(?:^|;\s*)sg_session=(\d+)\.([a-f0-9]{24})\.([a-f0-9]{64})/;
+function session(req) {
+  const m = SESSION_RE.exec(req.headers.cookie || '');
+  return m && Number(m[1]) > Date.now() && same(m[3], sign(m[1], m[2])) && !Object.prototype.hasOwnProperty.call(revoked, m[2]) ? { exp: m[1], sid: m[2] } : null;
+}
 const same = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
 function loggedIn(req) {
   if (!PASSWORD) return true;
-  const m = /(?:^|;\s*)sg_session=(\d+)\.([a-f0-9]{64})/.exec(req.headers.cookie || '');
-  return !!m && Number(m[1]) > Date.now() && same(m[2], sign(m[1]));
+  return !!session(req);
 }
 const attempts = new Map(); // slows down password guessing: 8 tries per 10 minutes per address
 function tooMany(ip) { const now = Date.now(), a = (attempts.get(ip) || []).filter((t) => now - t < 600000); attempts.set(ip, a); return a.length >= 8; }
+setInterval(() => { const now = Date.now(); for (const [ip, a] of attempts) if (!a.some((t) => now - t < 600000)) attempts.delete(ip); }, 600000).unref();
+// Behind a host's proxy the caller's address is the last one in X-Forwarded-For (the one the proxy added). Earlier entries are
+// whatever the caller typed, so they are not used. On your own computer the header is ignored altogether.
+function clientIp(req) {
+  const xff = HOSTED ? String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+  return xff.length ? xff[xff.length - 1] : String(req.socket.remoteAddress || '');
+}
 const LOGIN_PAGE = (msg) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · Scene Grid</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f6f6f9;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17172b}
 form{background:#fff;border:1px solid #e3e3eb;border-radius:14px;padding:28px;width:min(360px,92vw)}h1{margin:0 0 4px;font-size:22px}p{margin:0 0 16px;color:#6c6d83}
@@ -95,7 +114,12 @@ function loadProject() {
     }
     save();
   }
+  normalize();
+}
+// Fills in anything an older or hand-edited project file lacks.
+function normalize() {
   if (!P.subjects) migrateV1();
+  P.scenes = Array.isArray(P.scenes) ? P.scenes : []; P.rates = P.rates || { realtime: 0.08, batch: 0.05 }; P.aspectRatio = P.aspectRatio || '9:16'; P.pricingMode = P.pricingMode || 'realtime'; P.name = P.name || 'Untitled project';
   P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
@@ -124,6 +148,9 @@ function save() {
     fs.writeFile(tmp, JSON.stringify(P, null, 1), (e) => { if (!e) fs.rename(tmp, PFILE, () => {}); });
   }, 150);
 }
+const SHELVED = /^project-archived-\d+\.json$/;
+const generating = () => P.scenes.some((s) => s.takes.some((t) => ACTIVE.has(t.status)));
+function shelve() { clearTimeout(saveTimer); let f; do { f = `project-archived-${Date.now()}.json`; } while (fs.existsSync(path.join(DATA, f))); fs.writeFileSync(path.join(DATA, f), JSON.stringify(P, null, 1)); return f; }
 const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
@@ -141,10 +168,10 @@ async function sand(method, pathname, { json, form, headers } = {}) {
   const text = await r.text();
   let data = null; try { data = JSON.parse(text); } catch (e) {}
   if (!r.ok) {
-    const er = data && data.error ? data.error : null;
-    const msg = er ? [er.code, er.message].filter(Boolean).join(': ') : text.slice(0, 300);
+    const er = data && typeof data === 'object' ? (data.error && typeof data.error === 'object' ? data.error : data) : null;
+    const msg = (er && [er.code, er.message].filter((x) => typeof x === 'string' && x).join(': ')) || (data && typeof data.error === 'string' && data.error) || text.slice(0, 300);
     const rid = r.headers.get('x-request-id');
-    throw new Error(`Sand.ai returned ${r.status}. ${msg}${rid ? ' (request ' + rid + ')' : ''}`);
+    const err = new Error(`Sand.ai returned ${r.status}. ${msg}${rid ? ' (request ' + rid + ')' : ''}`); err.status = r.status; throw err;
   }
   return { status: r.status, text, data };
 }
@@ -235,18 +262,30 @@ const seedIn = (text, key) => { const m = text.match(new RegExp('"' + key + '"\\
 async function pollTake(t) {
   if (t.mock || !t.remoteId) return;
   try {
+    await readTake(t);
+    if (t.pollFails) { t.pollFails = 0; t.pollError = null; if (/^Still waiting\./.test(t.error || '')) t.error = null; save(); }
+  } catch (e) {
+    t.pollError = e.message; t.pollFails = (t.pollFails || 0) + 1;
+    // A refusal (wrong key, unknown id) will not fix itself, so stop after a few. Network trouble and server errors keep trying.
+    const refused = e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+    if (refused && t.pollFails >= 5) return fail(t, `Could not check this take's status, so it was stopped here. ${e.message} It may still have finished: look for task ${t.remoteId} in your Sand.ai console.`);
+    if (t.pollFails >= 3) { t.error = 'Still waiting. The last status check failed: ' + e.message; save(); }
+  }
+}
+async function readTake(t) {
+  {
     if (t.api === 'ark') {
       const res = await sand('GET', ARK + '/' + encodeURIComponent(t.remoteId)), d = res.data || {};
       if (d.status === 'succeeded') await download(t, d.content && d.content.video_url, seedIn(res.text, 'seed'));
       else if (['failed', 'expired', 'cancelled'].includes(d.status)) fail(t, (d.error && (d.error.message || d.error.code)) || d.status);
-      else if (d.status) { t.status = d.status; save(); }
+      else if (ACTIVE.has(d.status) && t.status !== d.status) { t.status = d.status; save(); }
     } else {
       const res = await sand('GET', '/v2/generations/' + encodeURIComponent(t.remoteId)), d = res.data || {};
       if (d.status === 'succeeded') await download(t, d.output && d.output.videoUrl, seedIn(res.text, 'seed'));
       else if (['failed', 'canceled'].includes(d.status)) fail(t, (d.error && (d.error.message || d.error.code)) || d.status);
-      else if (d.status) { t.status = d.status; save(); }
+      else if (ACTIVE.has(d.status) && t.status !== d.status) { t.status = d.status; save(); }
     }
-  } catch (e) { t.pollError = e.message; }
+  }
 }
 
 // ---------- batch ----------
@@ -363,7 +402,10 @@ async function zipTo(res, entries) {
 }
 const SCENE_FIELDS = ['name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'continueFrom', 'look', 'audio', 'enhance', 'seed', 'chosen'];
 function cleanScene(s) {
-  s.duration = Number(s.duration); s.episode = Math.max(1, Math.floor(Number(s.episode)) || 1);
+  for (const [k, max] of [['name', 200], ['prompt', 20000], ['voiceover', 5000]]) s[k] = (typeof s[k] === 'string' ? s[k] : s[k] == null || typeof s[k] === 'object' ? '' : String(s[k])).slice(0, max);
+  s.seed = s.seed == null || typeof s.seed === 'object' ? '' : String(s.seed).trim().slice(0, 20);
+  s.audio = s.audio !== false;
+  s.duration = Number(s.duration); if (!Number.isFinite(s.duration)) s.duration = 5; s.episode = Math.max(1, Math.floor(Number(s.episode)) || 1);
   s.refs = [...new Set((s.refs || []).filter((id) => P.subjects[id]))];
   for (const k of ['exclude', 'asked']) s[k] = [...new Set((Array.isArray(s[k]) ? s[k] : []).filter((id) => P.subjects[id]))];
   const notes = {}; for (const id in s.notes || {}) if (P.subjects[id] && String(s.notes[id]).trim()) notes[id] = String(s.notes[id]).slice(0, 500); s.notes = notes;
@@ -386,7 +428,7 @@ const server = http.createServer(async (req, res) => {
 
     // ----- sign in -----
     if (PASSWORD) {
-      const https = (req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https', ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const https = (req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https', ip = clientIp(req);
       const html = (code, body, extra) => { res.writeHead(code, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, extra || {})); res.end(body); };
       if (p === '/login' && M === 'GET') return loggedIn(req) ? (res.writeHead(302, { Location: '/' }), res.end()) : html(200, LOGIN_PAGE(''));
       if (p === '/login' && M === 'POST') {
@@ -394,23 +436,25 @@ const server = http.createServer(async (req, res) => {
         const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 4096) break; chunks.push(c); }
         const given = new URLSearchParams(Buffer.concat(chunks).toString('utf8')).get('password') || '';
         if (!same(given, PASSWORD)) { attempts.get(ip).push(Date.now()); return html(401, LOGIN_PAGE('That password is not right.')); }
-        const exp = Date.now() + SESSION_DAYS * 86400000;
-        res.writeHead(302, { Location: '/', 'Set-Cookie': `sg_session=${exp}.${sign(exp)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${https ? '; Secure' : ''}` }); return res.end();
+        const exp = Date.now() + SESSION_DAYS * 86400000, sid = crypto.randomBytes(12).toString('hex');
+        res.writeHead(302, { Location: '/', 'Set-Cookie': `sg_session=${exp}.${sid}.${sign(exp, sid)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${https ? '; Secure' : ''}` }); return res.end();
       }
-      if (p === '/logout') { res.writeHead(302, { Location: '/login', 'Set-Cookie': 'sg_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }); return res.end(); }
+      if (p === '/logout') { const cur = session(req); if (cur) revoke(cur.sid, cur.exp); res.writeHead(302, { Location: '/login', 'Set-Cookie': 'sg_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }); return res.end(); }
       if (!loggedIn(req)) { if (p.startsWith('/api/') || p.startsWith('/files/')) { req.resume(); return send(res, 401, { error: 'Signed out. Reload the page and sign in again.' }); } res.writeHead(302, { Location: '/login' }); return res.end(); }
     }
 
     let m;
     if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
     if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
+    if (M === 'GET' && p === '/vendor/richtext.js') return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'richtext.js'), true); // the text editor (TipTap), bundled into one file
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
-    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: process.env.ANTHROPIC_API_KEY ? 'ai' : 'builtin' } });
+    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: llm.available() ? 'ai' : 'builtin' } });
 
     if (M === 'PATCH' && p === '/api/project') {
       const b = await readJson(req);
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
+      if (typeof b.story === 'string') P.story = b.story.slice(0, 8000); // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
       if (Array.isArray(b.ignoredNames)) P.ignoredNames = b.ignoredNames.filter((x) => typeof x === 'string').slice(0, 200);
@@ -552,9 +596,17 @@ const server = http.createServer(async (req, res) => {
       const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 20 * 1024 * 1024) return send(res, 400, { error: 'That document is larger than 20 MB.' }); chunks.push(c); }
       try { return send(res, 200, { text: docxText(Buffer.concat(chunks)) }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
-    if (M === 'POST' && p === '/api/plan') { // a proposal only; nothing is added until /api/plan/apply
+    if (M === 'POST' && p === '/api/plan') { // a proposal only; nothing is added until /api/plan/apply. b.fresh: it is for a new project, so the open one's story is left out
       const b = await readJson(req);
-      try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', P)); } catch (e) { return send(res, 400, { error: e.message }); }
+      try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', b.fresh ? { aspectRatio: P.aspectRatio, story: '' } : P)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/setup/chat') { // the next setup question, with the summary so far; nothing is saved here
+      const b = await readJson(req);
+      try { return send(res, 200, await interview(b.messages, P)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/cast-names') { // names that recur in a piece of text; built-in rules, nothing is added
+      const b = await readJson(req);
+      return send(res, 200, { names: findCast(String(b.text || '').slice(0, 120000)).map((c) => c.name) });
     }
     if (M === 'POST' && p === '/api/plan/apply') {
       const b = await readJson(req); const have = {}; let addedChars = 0;
@@ -599,11 +651,31 @@ const server = http.createServer(async (req, res) => {
       P.media[id] = { file, name: `Last frame of ${f.s.name || 'scene'}`, mime: ct, kind: 'image', bytes: 0, duration: null, assetId: null, frameOf: f.t.id }; f.t.lastFrame = id; save();
       return send(res, 200, { id, media: P.media[id] });
     }
+    // ----- projects: one is open; the others wait as dated files in the data folder and can be opened again -----
+    if (M === 'GET' && p === '/api/projects') {
+      const list = [];
+      for (const f of fs.readdirSync(DATA)) {
+        if (!SHELVED.test(f)) continue;
+        try { const j = JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')), sc = Array.isArray(j.scenes) ? j.scenes : [];
+          list.push({ file: f, name: String(j.name || 'Untitled project'), scenes: sc.length, episodes: new Set(sc.map((s) => s.episode)).size, cast: Object.keys(j.subjects || {}).length, done: sc.filter((s) => s.chosen).length, savedAt: fs.statSync(path.join(DATA, f)).mtimeMs }); } catch (e) { /* not a project file */ }
+      }
+      list.sort((a, b) => b.savedAt - a.savedAt);
+      return send(res, 200, { current: { name: P.name, scenes: P.scenes.length, episodes: new Set(P.scenes.map((s) => s.episode)).size, cast: Object.keys(P.subjects).length, done: P.scenes.filter((s) => s.chosen).length }, others: list });
+    }
+    if (M === 'POST' && p === '/api/projects/open') { // swap: the open project is put away, the chosen one comes back
+      const b = await readJson(req), file = String(b.file || '');
+      if (!SHELVED.test(file)) return send(res, 400, { error: 'That is not a project file.' });
+      if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
+      let next; try { next = JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); } catch (e) { return send(res, 404, { error: 'That project could not be read.' }); }
+      if (!next || typeof next !== 'object' || !Array.isArray(next.scenes)) return send(res, 400, { error: 'That file is not a project.' });
+      shelve(); P = next; normalize(); fs.unlinkSync(path.join(DATA, file)); trash = null; save();
+      return send(res, 200, { ok: true, name: P.name });
+    }
     if (M === 'POST' && p === '/api/new-project') { // keeps the old project as a dated file in the data folder
       const b = await readJson(req);
-      if (P.scenes.some((s) => s.takes.some((t) => ACTIVE.has(t.status)))) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
-      clearTimeout(saveTimer); fs.writeFileSync(path.join(DATA, `project-archived-${Date.now()}.json`), JSON.stringify(P, null, 1));
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [] };
+      if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
+      shelve();
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000) };
       trash = null; save(); return send(res, 200, { ok: true });
     }
 
