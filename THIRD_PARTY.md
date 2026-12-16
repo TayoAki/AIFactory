@@ -27,3 +27,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## TipTap and ProseMirror
+
+`public/vendor/richtext.js` is a bundle of TipTap (`@tiptap/core` and its document, paragraph, text, history and
+placeholder extensions, version 2.11.5, by the Tiptap project) and the ProseMirror libraries it is built on
+(Copyright (C) 2015-2017 by Marijn Haverbeke and others), together with this app's own wrapper in
+`tools/editor/src.js`. Both are published under the MIT License, the text of which appears above.

@@ -43,6 +43,12 @@ With an AI key set, the setup questions, scene planning and Refine follow a set 
 
 The rules are in `drama.js`, adapted from LuxReal's open-source short-drama-skills (see `THIRD_PARTY.md`). They are applied inside this app's own prompt layout, so timed shots still set the clip length and can still be edited.
 
+## The writing boxes
+
+The scene prompt, the series story, the script box and the voice-over notes use the TipTap editor in plain-text mode. What you type is exactly what is saved and sent, with no formatting to strip. Recognized names are tinted inside the text (grey when someone is left out of the scene), pasted text keeps its blank lines, and undo covers your typing.
+
+The editor is one bundled file, `public/vendor/richtext.js`, so there is still nothing to install to run the app. To rebuild it after changing `tools/editor/src.js`: run `npm install` and `npm run build` in `tools/editor`. If the file fails to load, the boxes fall back to ordinary text areas.
+
 ## Showing only who is in the scene
 
 Above the cast on the right, "This scene" narrows the list to the characters in the scene you have open, and "Everyone" shows the whole cast. Uploads that still need a name always show.

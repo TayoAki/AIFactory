@@ -239,7 +239,7 @@ function renderEditor() {
     </div>
     <div class="ed-body one">
       <div id="ed-issues"></div>
-      <div class="pwrap"><div class="hl" id="hl" aria-hidden="true"></div><textarea id="prompt" data-f="prompt" spellcheck="true" placeholder="Describe what happens in this scene. Use your characters' names and they are recognized automatically.">${esc(s.prompt)}</textarea></div>
+      <div class="pwrap"><textarea id="prompt" data-rich="prompt" data-f="prompt" spellcheck="true" placeholder="Describe what happens in this scene. Use your characters' names and they are recognized automatically.">${esc(s.prompt)}</textarea></div>
       <div class="chips" id="chips"></div>
       <div class="opt" id="opts"></div>
       <div class="tl" id="tl" hidden></div><div class="under"><span id="tl-text"></span><span class="count advonly" id="count"></span></div>
@@ -256,18 +256,16 @@ function renderEditor() {
         <div class="sect"><h3>Camera and look <span class="mini" style="text-transform:none;letter-spacing:0">only what you pick is added to the prompt</span></h3><div class="looks">${Object.keys(SH.LOOK).map((k) => `<label>${SH.LOOK[k][0]}<select data-look="${k}"><option value="">Not set</option>${SH.LOOK[k][1].map((v) => `<option ${(s.look || {})[k] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}</div></div>
         <div class="sect"><h3>Notes per character, for this scene only</h3><div id="ed-refs"></div></div>
         <div class="sect"><h3>Start and end pictures <span class="mini" style="text-transform:none;letter-spacing:0">optional; replaces reference photos</span></h3><div class="frames" id="ed-frames"></div></div>
-        <div class="sect"><h3>Voice-over notes <span class="mini" style="text-transform:none;letter-spacing:0">for your edit; never sent</span></h3><textarea rows="4" data-f="voiceover" style="height:auto">${esc(s.voiceover)}</textarea></div>
+        <div class="sect"><h3>Voice-over notes <span class="mini" style="text-transform:none;letter-spacing:0">for your edit; never sent</span></h3><textarea rows="4" data-rich="small" data-f="voiceover" style="height:auto">${esc(s.voiceover)}</textarea></div>
       </details>
     </div>`;
   $('#more').addEventListener('toggle', (e) => store.set('moreOpen', e.target.open ? '1' : '0'));
-  const ta = $('#prompt'), hl = $('#hl'); ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; });
   edDerived(true);
 }
 function sig(key, value) { const ed = $('#editor'), v = JSON.stringify(value); if (ed._sigs[key] === v) return false; ed._sigs[key] = v; return true; }
-function paintHighlight(s) { // tints recognized names behind the text
-  const text = s.prompt || '', skip = s.exclude || []; let out = '', at = 0;
-  for (const sp of SH.spans(text, S.project)) { out += esc(text.slice(at, sp.start)) + `<mark class="${skip.includes(sp.sid) && !s.refs.includes(sp.sid) ? 'off' : ''}">${esc(text.slice(sp.start, sp.end))}</mark>`; at = sp.end; }
-  const hl = $('#hl'); hl.innerHTML = out + esc(text.slice(at)) + '\n'; hl.scrollTop = $('#prompt').scrollTop;
+function paintHighlight() { // tints recognized names in the text; grey for someone left out of this scene
+  const ta = $('#prompt'); if (!ta || !window.RichText) return;
+  RichText.mount(ta, { spans: (text) => { const c = cur(); if (!c) return []; const skip = c.exclude || []; return SH.spans(text, S.project).map((sp) => ({ start: sp.start, end: sp.end, cls: skip.includes(sp.sid) && !c.refs.includes(sp.sid) ? 'off' : '' })); } }).refresh();
 }
 function edDerived(force) {
   const s = cur(); if (!s || !$('#ed-gen')) return;
@@ -395,7 +393,7 @@ function editShots(s) {
       <p style="margin:8px 0 0">Total: <b>${total} s</b>${ok ? '' : ' <span class="warnt">A clip must be a whole number of seconds from 4 to 30.</span>'}</p>
       <div class="acts"><button class="btn" data-sh="add">+ Add a shot</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-sh="save" ${ok ? '' : 'disabled'}>Save shots</button></div>`;
   };
-  d.onchange = () => { read(); draw(); };
+  d.onchange = (e) => { read(); if (!e.target.matches('textarea')) draw(); }; // a change of seconds redraws the times; redrawing after editing text would swallow the click on Save
   d.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) return d.close();
     const a = b.dataset.sh, row = b.closest('.shotrow'), i = row ? +row.dataset.i : -1; if (!a) return; read();
@@ -814,7 +812,7 @@ function openPlanner(preText, preMode) {
   const first = () => {
     d.className = 'wide';
     $('#dlg-in').innerHTML = `<h2>Start from a script or an idea</h2><p class="hint">Paste a script and it is split into scenes with a proposed cast. ${ai ? 'Or type one sentence and a film is planned for you.' : 'Planning a film from a one-line idea needs the AI key; splitting a pasted script works without it.'} You review everything before anything is added.</p>
-      <div class="planbox"><textarea id="pl-text" placeholder="Paste your script here, or type the idea for your film.">${esc(text)}</textarea></div>
+      <div class="planbox"><textarea id="pl-text" data-rich="script" placeholder="Paste your script here, or type the idea for your film.">${esc(text)}</textarea></div>
       <div class="opt"><label><input type="radio" name="pl-mode" value="script" ${mode === 'script' ? 'checked' : ''}> This is a script: split it into scenes</label><label><input type="radio" name="pl-mode" value="idea" ${mode === 'idea' ? 'checked' : ''} ${ai ? '' : 'disabled'}> This is an idea: plan the film for me</label></div>
       <div id="pl-msg"></div>
       <div class="acts"><button class="btn" data-pl="file">Open a file (.txt, .md, .docx)…</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-pl="plan">Show me the plan</button></div>`;
@@ -894,7 +892,7 @@ function seriesSetup(startAt) {
     if (at === 0) return `${ai ? '<p class="mini" style="margin:0 0 6px"><button class="linkbtn" data-wz="chat">Answer a few questions instead</button></p>' : ''}<p class="hint">A series is one project: its cast and look stay the same from episode to episode. You can change any of this later.</p>
       <label class="wzl">Name of the series</label><input type="text" id="wz-name" value="${esc(p.name === 'Untitled project' ? '' : p.name)}" placeholder="e.g. The Lighthouse Keepers">
       <label class="wzl">Shape of the video</label><select id="wz-ratio">${[['9:16', 'Tall, for phones (9:16)'], ['16:9', 'Wide (16:9)'], ['1:1', 'Square (1:1)'], ['4:3', '4:3'], ['3:4', '3:4'], ['21:9', 'Cinema (21:9)']].map(([v, l]) => `<option value="${v}" ${p.aspectRatio === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="wzl">What is the story? <span class="mini">optional</span></label><textarea id="wz-story" rows="7" placeholder="A few sentences: who it is about, where it happens, and what happens. Use your characters' names and they are suggested on the next step.">${esc(p.story || '')}</textarea>
+      <label class="wzl">What is the story? <span class="mini">optional</span></label><textarea id="wz-story" data-rich="story" rows="7" placeholder="A few sentences: who it is about, where it happens, and what happens. Use your characters' names and they are suggested on the next step.">${esc(p.story || '')}</textarea>
       ${freshLink()}`;
     if (at === 1) {
       const have = new Set(Object.values(p.subjects).flatMap((u) => SH.forms(u))), sug = suggested.filter((n) => !have.has(n.toLowerCase()));

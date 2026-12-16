@@ -438,6 +438,7 @@ const server = http.createServer(async (req, res) => {
     let m;
     if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
     if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
+    if (M === 'GET' && p === '/vendor/richtext.js') return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'richtext.js'), true); // the text editor (TipTap), bundled into one file
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
     if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: llm.available() ? 'ai' : 'builtin' } });
