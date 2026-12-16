@@ -37,6 +37,12 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 Everything is saved as you go, so you can stop at any step. Nothing is generated or charged.
 
+## Short-drama rules behind the AI writing
+
+With an AI key set, the setup questions, scene planning and Refine follow a set of short-drama rules: no cut without new information, nothing static for more than 6 seconds, every line of dialogue kept word for word and split across shots when it is long, reactions shown as something physical, closer framing as a conflict rises, and key actions in three beats (wind-up, action, result). Each shot names its subject, action, camera, light and sound, in one of three treatments: general, high impact, or slow and cinematic. The treatment you choose in setup is saved in the series story and followed from then on.
+
+The rules are in `drama.js`, adapted from LuxReal's open-source short-drama-skills (see `THIRD_PARTY.md`). They are applied inside this app's own prompt layout, so timed shots still set the clip length and can still be edited.
+
 ## Showing only who is in the scene
 
 Above the cast on the right, "This scene" narrows the list to the characters in the scene you have open, and "Everyone" shows the whole cast. Uploads that still need a name always show.

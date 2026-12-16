@@ -5,6 +5,7 @@
 const zlib = require('zlib');
 const SH = require('./public/shared.js');
 const llm = require('./llm.js');
+const DRAMA = require('./drama.js');
 
 // ----- reading a .docx (a zip of XML) without any dependencies -----
 function docxText(buf) {
@@ -71,11 +72,21 @@ const SYSTEM = `You plan short video scenes for the MAGI-2 video model. Reply wi
 Rules:
 - "characters" lists every recurring person, place and prop that should look the same across scenes. "name" is how prompts call it (short, e.g. "NeNe", "the condo"). "note" says what to keep, e.g. "Keep the face, hair and build."
 - Each scene is one clip of 4 to 15 whole seconds. "name" is a short title. "prompt" describes what happens in plain, filmable sentences using the characters' exact names, with any dialogue as SPEAKER (delivery): "line".
-- Use at most 40 scenes.`;
-async function aiPlan(text, mode, ratio) {
+- Use at most 40 scenes.
+- A scene is one continuous stretch in one place and time, made of a few shots. Write its "prompt" as those shots in order, a sentence or two each, and set "seconds" to the total of their times.
+
+Decide the shots with these short-drama rules:
+
+${DRAMA.SHOTS}
+
+${DRAMA.DIALOGUE}
+
+${DRAMA.ACTION}`;
+async function aiPlan(text, mode, ratio, story) {
+  const notes = String(story || '').trim() && String(story).trim() !== String(text).trim() ? `\n\nSeries notes (tone, style and treatment to follow):\n${String(story).trim().slice(0, 3000)}` : '';
   const ask = mode === 'idea'
-    ? `Turn this idea into a short film of 6 to 12 scenes with a clear beginning, turn and ending. Invent only what the idea needs.\n\nAspect ratio: ${ratio}\nIdea:\n${text}`
-    : `Split this script into scenes faithfully. Do not invent events, characters or dialogue, and keep every quoted line word for word. Keep its episode numbers if it has them.\n\nAspect ratio: ${ratio}\nScript:\n${text}`;
+    ? `Turn this idea into a short film of 6 to 12 scenes with a clear beginning, turn and ending. Open on a hook in the first three seconds, and end on a turn that makes people want the next episode. Invent only what the idea needs.\n\nAspect ratio: ${ratio}${notes}\n\nIdea:\n${text}`
+    : `Split this script into scenes faithfully. Do not invent events, characters or dialogue, and keep every quoted line word for word. Keep its episode numbers if it has them.\n\nAspect ratio: ${ratio}${notes}\nScript:\n${text}`;
   let raw; try { raw = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: ask }], maxTokens: 8000, what: 'AI planning' }); }
   catch (e) { if (e.refused) throw new Error('The AI model declined to plan this. You can still paste a script and split it with the built-in rules.'); throw e; }
   const j = llm.json(raw); if (!j) throw new Error('The AI model replied in a form this app could not read. Try again.');
@@ -91,7 +102,7 @@ function clean(j) {
 async function plan(text, mode, project) {
   text = String(text || '').trim(); if (text.length < 8) throw new Error('Paste a script, or type a sentence about the film you want.');
   if (text.length > 120000) throw new Error('That is too long to plan in one go. Paste one episode at a time.');
-  if (llm.available()) return Object.assign({ engine: 'ai' }, await aiPlan(text, mode, project.aspectRatio));
+  if (llm.available()) return Object.assign({ engine: 'ai' }, await aiPlan(text, mode, project.aspectRatio, project.story));
   if (mode === 'idea') throw new Error('Planning a film from an idea needs the AI model. Add OPENROUTER_API_KEY to your settings, or paste a full script and it will be split into scenes without it.');
   return Object.assign({ engine: 'builtin' }, clean({ characters: findCast(text), scenes: splitScript(text) }));
 }

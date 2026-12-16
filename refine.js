@@ -29,6 +29,7 @@ function builtin(scene, project) {
 }
 
 const llm = require('./llm.js');
+const DRAMA = require('./drama.js');
 const SYSTEM = `You rewrite a rough scene description into a prompt for the MAGI-2 video model, following its prompt guide.
 
 Output plain text with exactly these sections, each heading on its own line:
@@ -42,13 +43,25 @@ Rules:
 - Keep every quoted line of dialogue and every quoted on-screen text word for word.
 - Call each character by the exact name given in the cast list every time, so the app can attach their reference images. Do not write @labels or reference notes; the app adds those.
 - Be concrete and filmable. Turn feelings into visible actions. No placeholders.
-- Stay under 2,500 characters.
+- Stay under 3,000 characters.
+- When the scene has dialogue, end [Visuals and continuity] with: Do not generate subtitles.
 - If the description is already structured this way, make only the fixes it needs.
+
+Break the description into the timed shots using these short-drama rules. They decide where the cuts fall and how each shot is written; the section layout above still applies.
+
+${DRAMA.SHOTS}
+
+${DRAMA.DIALOGUE}
+
+${DRAMA.ACTION}
+
+${DRAMA.POLISH}
+
 Return only the prompt, with no preamble and no code fences.`;
 
 async function ai(scene, project) {
   const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none yet)';
-  const user = `Clip duration: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast and references available:\n${cast}\n\nRough description:\n${scene.prompt}`;
+  const user = `Clip duration: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast and references available:\n${cast}${String(project.story || '').trim() ? '\n\nSeries notes (tone, style and treatment to follow; do not add events from them):\n' + String(project.story).trim().slice(0, 3000) : ''}\n\nRough description:\n${scene.prompt}`;
   let text; try { text = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 2000, what: 'AI refine' }); }
   catch (e) { if (e.refused) throw new Error('The AI model declined to rewrite this prompt. You can still send your own wording.'); throw e; }
   const d = Number(scene.duration), tl = SH.timeline(text, d), notes = ['Rewritten by an AI model into the guide’s structure. Read it before using it: check that nothing was added that you did not intend.'];
