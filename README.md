@@ -35,7 +35,7 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 ## Joining scenes together
 
 - **Start where the previous scene ended.** Tick this under a scene's prompt and it opens on the last frame of the take you chose in the scene before, so the two clips join without a jump. The frame is captured automatically when you choose a take. If the earlier scene has no chosen take, generation is blocked before anything is spent. Character photos are not sent with a continuing scene, because Sand.ai does not allow a start frame and reference photos together.
-- **The strip along the bottom** shows the current episode's scenes sized by length; green ones have a chosen take, and a bar on the left edge marks a scene that continues from the one before.
+- **The timeline along the bottom** shows the current episode's scenes sized by length, each with its video once generated. "Play all" plays them in order in a small preview, with a playhead moving across the timeline; it starts from the scene you have selected. It uses the take you chose for each scene, or the newest finished take if you have not chosen yet. A scene with no video shows a brief card so you can see the gap. Click any scene on the timeline to jump to it. A tick marks a chosen take, and a bar on the left edge marks a scene that continues from the one before.
 - **Watch & download** plays the chosen takes in order and downloads them: a ZIP of the clips numbered in order with your voice-over notes, or one joined video when ffmpeg is available on the server.
 
 ## Editing shots

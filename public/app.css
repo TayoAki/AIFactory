@@ -233,12 +233,6 @@ table.list td.advonly:nth-child(4){width:58px}
 .pwrap .hl mark.off{background:#e9e9ee}
 
 /* ---------- script import, shots, continuity, timeline strip ---------- */
-#strip{margin:0 14px 10px;display:flex;gap:3px;height:34px;align-items:stretch}
-#strip .lab{font-size:11px;color:var(--mute);display:flex;align-items:center;padding-right:6px;white-space:nowrap}
-#strip button{border:1px solid var(--line);background:#fff;border-radius:6px;font-size:11px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px;cursor:pointer;min-width:26px;text-align:left}
-#strip button.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink)}
-#strip button.ok{background:var(--okbg);color:var(--ok)}#strip button.run{background:var(--infobg)}#strip button.pick{background:var(--soft)}
-#strip button.link{border-left:3px solid var(--accent)}
 body{padding-bottom:0}
 .opt{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px}
 .opt label{display:inline-flex;gap:6px;align-items:center}
@@ -254,3 +248,25 @@ body{padding-bottom:0}
 .shotrow .mv{display:flex;flex-direction:column;gap:3px}
 .looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .looks label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
+
+/* ---------- timeline dock: every scene's video, played in order ---------- */
+#dock{margin:0 14px 10px;display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px}
+#dock #tl-play{flex:none;min-width:104px}
+#dock #tl-time{flex:none;min-width:86px;font-variant-numeric:tabular-nums}
+#strip{flex:1;display:flex;gap:3px;height:64px;align-items:stretch;margin:0;position:relative;min-width:0}
+#strip button{position:relative;border:1px solid var(--line);background:#f3f3f8;border-radius:7px;font-size:11px;color:var(--mute);overflow:hidden;padding:0;cursor:pointer;min-width:22px;text-align:left}
+#strip button video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#strip button .nm{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-size:10.5px}
+#strip button.empty .nm{background:none;color:var(--mute);top:0;display:flex;align-items:center}
+#strip button.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+#strip button.now{box-shadow:0 0 0 2px var(--ok)}
+#strip button.run{background:var(--infobg)}
+#strip button.link{border-left:3px solid var(--accent)}
+#strip button .tick{position:absolute;top:3px;right:3px;background:var(--ok);color:#fff;border-radius:50%;width:15px;height:15px;font-size:10px;line-height:15px;text-align:center}
+#strip .head{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--bad);pointer-events:none;z-index:2;border-radius:2px}
+#tl-preview{position:fixed;right:24px;bottom:104px;z-index:40;width:min(250px,28vw);background:#111;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}
+#tl-preview video{display:block;width:100%;max-height:60vh;background:#000}
+#tl-card{aspect-ratio:9/16;max-height:60vh;display:flex;align-items:center;justify-content:center;text-align:center;color:#c9c9dd;padding:16px;font-size:13px}
+#tl-preview .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;font-size:12px;padding:6px 10px}
+#tl-preview .bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tl-preview .x{color:#fff}

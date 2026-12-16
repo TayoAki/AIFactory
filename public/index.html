@@ -50,7 +50,12 @@
     <div class="cast" id="cast"></div>
   </section>
 </main>
-<div id="strip" hidden></div>
+<div id="dock" hidden>
+  <button class="btn primary" id="tl-play" title="Play this episode's scenes in order">▶ Play all</button>
+  <span class="mini" id="tl-time"></span>
+  <div id="strip"></div>
+</div>
+<div id="tl-preview" hidden><video id="tl-video" playsinline></video><div id="tl-card" hidden></div><div class="bar"><span id="tl-cap"></span><button class="x" id="tl-close" title="Close">×</button></div></div>
 <div id="toast" hidden></div>
 <datalist id="views"><option value="front view"><option value="side view"><option value="back view"><option value="on the left"><option value="on the right"></datalist>
 <div class="ac" id="ac" hidden></div>

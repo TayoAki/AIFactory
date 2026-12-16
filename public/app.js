@@ -672,16 +672,56 @@ $('#review').onclick = () => {
   draw(); d.showModal();
 };
 
-// ---------- the strip along the bottom: this episode's scenes, sized by length ----------
+// ---------- the timeline along the bottom: this episode's scenes with their videos, played in order ----------
+const fmtT = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+const bestTake = (x) => x.takes.find((t) => t.id === x.chosen && t.video) || x.takes.slice().reverse().find((t) => t.status === 'succeeded' && t.video) || null; // the chosen take, else the newest finished one
+const TL = { ep: null, list: [], i: -1, playing: false, cardTimer: null, sig: '' };
+function tlList() { const s = cur(); TL.ep = TL.playing ? TL.ep : (s ? s.episode : null); return S.project.scenes.filter((x) => x.episode === TL.ep); }
 function renderStrip() {
-  const el = $('#strip'), s = cur(); if (!s || S.project.scenes.length < 2) { el.hidden = true; return; }
-  const list = S.project.scenes.filter((x) => x.episode === s.episode), total = list.reduce((n, x) => n + (Number(x.duration) || 0), 0) || 1;
-  el.hidden = false;
-  el.innerHTML = `<span class="lab">${new Set(S.project.scenes.map((x) => x.episode)).size > 1 ? 'Episode ' + esc(s.episode) + ' · ' : ''}${total} s</span>` + list.map((x) => {
-    const run = x.takes.some((t) => ACTIVE.includes(t.status)), cls = run ? 'run' : x.chosen ? 'ok' : x.takes.some((t) => t.status === 'succeeded') ? 'pick' : '';
-    return `<button class="${cls} ${x.id === sel ? 'sel' : ''} ${x.continueFrom ? 'link' : ''}" data-id="${x.id}" style="flex:${Number(x.duration) || 1} 1 0" title="${esc(x.name || 'Untitled scene')} · ${Number(x.duration) || 0} s${x.continueFrom ? ' · continues from the scene before' : ''}">${esc(x.name || '')}</button>`; }).join('');
+  const dock = $('#dock'), s = cur(); if (!s) { dock.hidden = true; return; }
+  const list = tlList(), total = list.reduce((n, x) => n + (Number(x.duration) || 0), 0) || 1; TL.list = list; dock.hidden = false;
+  const sig = JSON.stringify([list.map((x) => [x.id, x.name, x.duration, x.continueFrom, x.chosen, (bestTake(x) || {}).video, x.takes.some((t) => ACTIVE.includes(t.status))]), sel, TL.i, TL.playing]);
+  if (sig !== TL.sig) {
+    TL.sig = sig;
+    $('#strip').innerHTML = list.map((x, i) => {
+      const t = bestTake(x), run = x.takes.some((k) => ACTIVE.includes(k.status));
+      return `<button class="${t ? '' : 'empty'} ${run ? 'run' : ''} ${x.id === sel ? 'sel' : ''} ${TL.playing && i === TL.i ? 'now' : ''} ${x.continueFrom ? 'link' : ''}" data-id="${x.id}" data-i="${i}" style="flex:${Number(x.duration) || 1} 1 0" title="${esc(x.name || 'Untitled scene')} · ${Number(x.duration) || 0} s${t ? '' : run ? ' · generating' : ' · not generated yet'}">${t ? `<video muted preload="metadata" src="/files/videos/${esc(t.video)}#t=0.1"></video>` : ''}${x.chosen && t && t.id === x.chosen ? '<span class="tick">✓</span>' : ''}<span class="nm">${esc(x.name || 'Untitled')}${t ? '' : run ? ' · generating…' : ''}</span></button>`;
+    }).join('') + '<div class="head" id="tl-head" hidden></div>';
+  }
+  const ready = list.filter(bestTake).length;
+  $('#tl-play').textContent = TL.playing ? '❚❚ Pause' : TL.i >= 0 && !$('#tl-preview').hidden ? '▶ Resume' : '▶ Play all'; $('#tl-play').disabled = !ready;
+  $('#tl-play').title = ready ? `Play ${ready === list.length ? 'all ' + list.length : ready + ' of ' + list.length} scenes in order` : 'Generate a scene and it will appear here';
+  if (!TL.playing) $('#tl-time').textContent = `${ready}/${list.length} ready · ${fmtT(total)}`;
 }
-$('#strip').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) select(b.dataset.id); });
+function tlHead() { // moves the playhead and the clock
+  const v = $('#tl-video'), list = TL.list, total = list.reduce((n, x) => n + (Number(x.duration) || 0), 0) || 1, btn = $(`#strip button[data-i="${TL.i}"]`), head = $('#tl-head'); if (!btn || !head) return;
+  const frac = v.duration ? Math.min(v.currentTime / v.duration, 1) : 0, before = list.slice(0, TL.i).reduce((n, x) => n + (Number(x.duration) || 0), 0);
+  head.hidden = false; head.style.left = (btn.offsetLeft + btn.offsetWidth * frac) + 'px';
+  $('#tl-time').textContent = `${fmtT(before + frac * (Number(list[TL.i].duration) || 0))} / ${fmtT(total)}`;
+}
+function tlPlayAt(i) {
+  clearTimeout(TL.cardTimer); const list = TL.list, v = $('#tl-video'), card = $('#tl-card');
+  if (i >= list.length) return tlStop(true);
+  TL.i = i; TL.playing = true; const x = list[i], t = bestTake(x); $('#tl-preview').hidden = false; $('#tl-cap').textContent = `${i + 1}. ${x.name || 'Untitled scene'}`;
+  if (t) { card.hidden = true; v.hidden = false; v.src = '/files/videos/' + t.video; v.play().catch(() => {}); }
+  else { v.pause(); v.hidden = true; card.hidden = false; card.textContent = `"${x.name || 'Untitled scene'}" is not generated yet`; TL.cardTimer = setTimeout(() => tlPlayAt(i + 1), 1200); } // a short card marks the gap
+  TL.sig = ''; renderStrip(); tlHead();
+}
+function tlStop(finished) {
+  clearTimeout(TL.cardTimer); const v = $('#tl-video'); v.pause(); TL.playing = false; if (finished) { TL.i = -1; $('#tl-preview').hidden = true; if ($('#tl-head')) $('#tl-head').hidden = true; }
+  TL.sig = ''; renderStrip();
+}
+$('#tl-video').addEventListener('ended', () => tlPlayAt(TL.i + 1));
+$('#tl-video').addEventListener('timeupdate', tlHead);
+$('#tl-video').addEventListener('error', () => { if (TL.playing) tlPlayAt(TL.i + 1); });
+$('#tl-play').onclick = () => {
+  const v = $('#tl-video');
+  if (TL.playing) { v.pause(); clearTimeout(TL.cardTimer); TL.playing = false; TL.sig = ''; return renderStrip(); }
+  if (TL.i >= 0 && !$('#tl-preview').hidden && !v.hidden && v.src && !v.ended) { TL.playing = true; v.play().catch(() => {}); TL.sig = ''; return renderStrip(); } // resume
+  TL.list = tlList(); const start = TL.list.findIndex((x) => x.id === sel); tlPlayAt(TL.list.slice(Math.max(start, 0)).some(bestTake) && start > 0 ? start : 0); // from the selected scene, else from the top
+};
+$('#tl-close').onclick = () => tlStop(true);
+$('#strip').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; if (TL.playing || !$('#tl-preview').hidden) tlPlayAt(+b.dataset.i); select(b.dataset.id); });
 
 // ---------- last frames, for "start where the previous scene ended" ----------
 const capturing = {};
