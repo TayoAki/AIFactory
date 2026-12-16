@@ -16,6 +16,8 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 **1. Add your characters.** Drop photos onto the panel on the right and type a name for each. That is all a character needs. Places, props, a look, a camera move (video) or a sound (audio) work the same way; pick which it is under the name. Drop another photo on a card to add a second angle.
 
+**Adding many at once.** Drop or choose several files together and a "Name your uploads" screen opens with every photo in a grid. Type a name under each and press Tab for the next. Names are filled in for you when a filename says who it is (`nene_front.png` becomes NeNe, front view); camera names like `IMG_4032` are left blank. Give several photos the same name and they become views of one character; use a name you already have and the photo is added to that character. Anything left blank stays as an unnamed card, and a "Name uploads" button brings the screen back.
+
 **2. Describe a scene.** Type what happens in the middle box, using the names you gave. Names are recognized as you type: they are tinted in the text and appear under the box as "In this scene". You do not need any special symbols. Click × on someone to leave them out of a scene.
 
 **3. Refine (optional).** "Refine prompt" reshapes your description into timed shots that fit the clip, with sound and continuity sections, and shows it next to your version. Nothing changes unless you choose it.

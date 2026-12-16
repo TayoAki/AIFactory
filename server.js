@@ -482,6 +482,22 @@ const server = http.createServer(async (req, res) => {
       P.subjects[id].tag = uniqueTag(b.tag || name || 'subject', id);
       save(); return send(res, 200, { id, subject: P.subjects[id] });
     }
+    if (M === 'POST' && p === '/api/subjects/tag') { // name many uploads at once; a name that already exists adds the file to that character
+      const b = await readJson(req); let named = 0, merged = 0;
+      for (const it of (b.items || []).slice(0, 200)) {
+        const u = P.subjects[it.subjectId], name = String(it.name || '').trim().slice(0, 80); if (!u || u.named || !name) continue;
+        const where = String(it.where || '').slice(0, 80), low = name.toLowerCase();
+        const target = Object.keys(P.subjects).find((id) => id !== it.subjectId && P.subjects[id].named && SH.forms(P.subjects[id]).includes(low));
+        if (target) { // another photo of someone already named
+          for (const x of u.media) if (!P.subjects[target].media.some((y) => y.id === x.id)) P.subjects[target].media.push({ id: x.id, where });
+          delete P.subjects[it.subjectId]; merged++;
+        } else {
+          u.name = name; u.named = true; if (SH.KINDS[it.kind]) u.kind = it.kind; u.note = u.note || SH.KINDS[u.kind][1]; u.tag = uniqueTag(name, it.subjectId);
+          u.media = u.media.map((x) => ({ id: x.id, where })); named++;
+        }
+      }
+      save(); return send(res, 200, { named, merged });
+    }
     if ((m = p.match(/^\/api\/subjects\/([\w]+)$/))) {
       const s = P.subjects[m[1]]; if (!s) return send(res, 404, { error: 'Subject not found.' });
       if (M === 'PATCH') {

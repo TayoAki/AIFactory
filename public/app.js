@@ -61,7 +61,7 @@ function ask(html, okLabel, wide, cancelLabel) {
     const d = $('#dlg'); d.className = wide ? 'wide' : '';
     $('#dlg-in').innerHTML = html + `<div class="acts"><button class="btn" data-x="0">${esc(cancelLabel || (okLabel ? 'Cancel' : 'Close'))}</button>${okLabel ? `<button class="btn primary" data-x="1">${esc(okLabel)}</button>` : ''}</div>`;
     d.onclick = (e) => { const x = e.target.dataset && e.target.dataset.x; if (x !== undefined) { d.close(); resolve(x === '1'); } };
-    d.oncancel = () => resolve(false); d.onchange = null;
+    d.oncancel = () => resolve(false); d.onchange = null; d.oninput = null;
     d.showModal();
   });
 }
@@ -494,7 +494,42 @@ async function addNew(files) {
   await flush().catch(() => {});
   for (const f of files) { try { const r = await uploadFile(f, { newSubject: 1 }); firstId = firstId || r.subjectId; } catch (e) { firstErr = firstErr || e; } }
   await softSync(); if (firstErr) showError(firstErr);
+  if (Object.values(S.project.subjects).filter((u) => !u.named).length > 1) return tagUploads(); // several at once: name them together
   const inp = firstId && $(`#cast .cc[data-id="${firstId}"] .cname`); if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); }
+}
+// ---------- name many uploads on one screen ----------
+const VIEW_WORDS = { front: 'front view', side: 'side view', profile: 'side view', back: 'back view', left: 'on the left', right: 'on the right' };
+function guessFromFile(file) { // "nene_front.png" -> NeNe, front view. Camera names like IMG_4032 give nothing.
+  const words = String(file || '').replace(/\.[a-z0-9]+$/i, '').split(/[\s_\-.()]+/).filter(Boolean); let where = '';
+  const rest = words.filter((w) => { const v = VIEW_WORDS[w.toLowerCase()]; if (v) { where = where || v; return false; } return !/^(img|dsc|dscn|pxl|photo|image|screenshot|screen|shot|untitled|copy|final|view|at|am|pm|v?\d+)$/i.test(w); });
+  let name = rest.join(' ').trim(); if (name.length < 2) name = '';
+  const known = Object.values(S.project.subjects).find((u) => u.named && SH.forms(u).includes(name.toLowerCase())); if (known) name = known.name;
+  else if (name && name === name.toLowerCase()) name = name.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  return { name, where };
+}
+function tagUploads() {
+  const d = $('#dlg'), ids = Object.keys(S.project.subjects).filter((id) => !subj(id).named); if (!ids.length) return;
+  const rows = ids.map((id) => { const m = firstMedia(id), g = guessFromFile(m && m.name); return { id, m, name: g.name, where: g.where, kind: subj(id).kind }; });
+  const existing = () => Object.values(S.project.subjects).filter((u) => u.named);
+  const hint = (r) => { const low = r.name.trim().toLowerCase(); if (!low) return ''; if (existing().some((u) => SH.forms(u).includes(low))) return 'Adds a photo to ' + existing().find((u) => SH.forms(u).includes(low)).name; const twin = rows.filter((x) => x.name.trim().toLowerCase() === low).length; return twin > 1 ? `${twin} photos of the same ${SH.KINDS[r.kind][0].toLowerCase()}` : ''; };
+  d.className = 'wide';
+  $('#dlg-in').innerHTML = `<h2>Name your uploads</h2><p class="hint">Type who or what each one is, then press Tab for the next. Give several photos the same name and they become views of one character. A name you already use adds the photo to that character. Anything left blank stays unnamed for later.</p>
+    <datalist id="tagnames">${existing().map((u) => `<option value="${esc(u.name)}">`).join('')}</datalist>
+    <div class="taggrid">${rows.map((r, i) => `<div class="tagcard ${r.name ? 'done' : ''}" data-i="${i}"><div class="big">${r.m && r.m.kind === 'image' ? `<img src="/files/uploads/${esc(r.m.file)}" alt="">` : r.m && r.m.kind === 'video' ? '▶' : '♪'}</div><div class="fn" title="${esc(r.m ? r.m.name : '')}">${esc(r.m ? r.m.name : '')}</div>
+      <input type="text" data-t="name" list="tagnames" value="${esc(r.name)}" placeholder="Name" autocomplete="off">
+      <div class="two"><select data-t="kind" title="What this is">${Object.keys(SH.KINDS).map((k) => `<option value="${k}" ${r.kind === k ? 'selected' : ''}>${SH.KINDS[k][0]}</option>`).join('')}</select><select data-t="where" title="Which view this photo shows"><option value="">Any view</option>${['front view', 'side view', 'back view', 'on the left', 'on the right'].map((v) => `<option ${r.where === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="same">${esc(hint(r))}</div></div>`).join('')}</div>
+    <p style="margin:10px 0 0" id="tag-count"></p>
+    <div class="acts"><button class="btn" data-x="0">Later</button><button class="btn primary" data-tag="save">Save names</button></div>`;
+  const count = () => { const n = rows.filter((r) => r.name.trim()).length; $('#tag-count').textContent = `${n} of ${rows.length} named.`; };
+  d.oninput = (e) => { const c = e.target.closest('.tagcard'); if (!c || !e.target.dataset.t) return; const r = rows[+c.dataset.i]; r[e.target.dataset.t] = e.target.value; c.classList.toggle('done', !!r.name.trim()); $$('#dlg-in .tagcard').forEach((el) => { $('.same', el).textContent = hint(rows[+el.dataset.i]); }); count(); };
+  d.onchange = d.oninput; d.oncancel = () => { d.oninput = null; };
+  d.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) { d.oninput = null; return d.close(); }
+    if (b.dataset.tag === 'save') { b.disabled = true; try { await flush(); const r = await api('POST', '/api/subjects/tag', { items: rows.filter((x) => x.name.trim()).map((x) => ({ subjectId: x.id, name: x.name, kind: x.kind, where: x.where })) }); d.oninput = null; d.close(); await softSync(); toast(`${plural(r.named, 'new name')} saved${r.merged ? ', and ' + plural(r.merged, 'photo') + ' added to existing ones' : ''}.`); if ($('#prompt')) $('#prompt').focus(); } catch (err) { b.disabled = false; showError(err); } }
+  };
+  count(); d.showModal(); const first = $('#dlg-in .tagcard:not(.done) input[data-t=name]') || $('#dlg-in input[data-t=name]'); if (first) first.focus();
 }
 async function addFilesTo(sid, files) { // another photo of someone who already has a card
   let firstErr = null; await flush().catch(() => {});
@@ -529,7 +564,9 @@ function renderCast() {
       <div class="sub"><select class="ckind" title="What this is">${Object.keys(SH.KINDS).map((k) => `<option value="${k}" ${u.kind === k ? 'selected' : ''}>${SH.KINDS[k][0]}</option>`).join('')}</select><a data-cact="more">details</a></div></div></div>`;
   }).join('') || '<p class="hint" style="padding:8px">No one here yet. Add the people, places and props that should look the same in every scene.</p>';
   if (focusId) { const i = $(`#cast .cc[data-id="${focusId}"] .cname`); if (i) i.focus(); }
+  const un = ids.filter((id) => !subj(id).named).length, tb = $('#tagbtn'); tb.hidden = un < 2; tb.textContent = `Name ${un} uploads`;
 }
+$('#tagbtn').onclick = () => tagUploads();
 function insertName(text) {
   const ta = $('#prompt'); if (!ta) return;
   const pos = ta.selectionStart, before = ta.value.slice(0, pos), sp = before && !/\s$/.test(before) ? ' ' : '';
