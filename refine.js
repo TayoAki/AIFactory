@@ -60,9 +60,26 @@ async function ai(scene, project, key) {
   let prompt = text; if (tl.segments.length && tl.issues.length) { prompt = retime(text, d); notes.push(`Its timing did not quite fit, so the segments were adjusted to run from 0 to ${d} seconds.`); }
   return { prompt, notes };
 }
-async function refine(scene, project) {
+// Rewrites only the selected part of a prompt. Everything outside the selection is returned untouched.
+async function aiPart(scene, project, key, sel) {
+  const full = String(scene.prompt), part = full.slice(sel.start, sel.end);
+  const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => u.name).join(', ') || '(none)';
+  const r = await fetch((process.env.ANTHROPIC_API_BASE || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages', {
+    method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': process.env.ANTHROPIC_VERSION || '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: process.env.REFINE_MODEL || 'claude-sonnet-5-5', max_tokens: 1200,
+      system: 'You improve one passage of a prompt for the MAGI-2 video model. Make it concrete and filmable: who acts, how others respond, what changes, framing and camera if it helps. Use only what the passage and its context give you; do not invent characters, events or dialogue, and keep quoted lines word for word. Keep any time range lines exactly as they are. Use the cast names exactly. Return only the rewritten passage, about the same length, with no preamble.',
+      messages: [{ role: 'user', content: `Cast: ${cast}\n\nFull prompt, for context only:\n${full}\n\nRewrite only this passage:\n${part}` }] }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`The AI refine request failed (${r.status}). ${(data.error && data.error.message) || ''}`.trim());
+  if (data.stop_reason === 'refusal') throw new Error('The AI model declined to rewrite this passage.');
+  const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim().replace(/^```\w*\n?|\n?```$/g, '');
+  if (!text) throw new Error('The AI model returned nothing.');
+  return { prompt: full.slice(0, sel.start) + text + full.slice(sel.end), notes: ['Only the selected passage was rewritten. Everything else is unchanged.'], part: true };
+}
+async function refine(scene, project, sel) {
   if (!String(scene.prompt || '').trim()) throw new Error('Write a sentence or two about what happens first.');
   const key = process.env.ANTHROPIC_API_KEY;
+  if (sel) { if (!key) throw new Error('Refining just a selected passage needs the AI model (ANTHROPIC_API_KEY). Without a selection, Refine arranges the whole prompt using built-in rules.'); return Object.assign({ engine: 'ai' }, await aiPart(scene, project, key, sel)); }
   if (key) return Object.assign({ engine: 'ai' }, await ai(scene, project, key));
   return Object.assign({ engine: 'builtin' }, builtin(scene, project));
 }

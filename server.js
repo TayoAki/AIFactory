@@ -5,6 +5,8 @@ const http = require('http'), fs = require('fs'), fsp = fs.promises, path = requ
 const ROOT = __dirname;
 const SH = require('./public/shared.js');
 const { refine } = require('./refine.js');
+const { plan, docxText } = require('./plan.js');
+const zlib = require('zlib'), { spawn, spawnSync } = require('child_process');
 
 (function loadEnv() {
   try {
@@ -25,6 +27,7 @@ const UP = path.join(DATA, 'uploads'), VID = path.join(DATA, 'videos'), PFILE = 
 for (const d of [DATA, UP, VID]) fs.mkdirSync(d, { recursive: true });
 
 const uid = (p) => p + crypto.randomBytes(5).toString('hex');
+let FFMPEG = false; try { FFMPEG = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 5000 }).status === 0; } catch (e) {}
 
 // ---------- where it runs, and who may use it ----------
 // On your own computer it listens only locally and needs no login. Anywhere else (HOST=0.0.0.0, or on Railway)
@@ -69,7 +72,7 @@ const TYPES = {
 let P, trash = null;
 function newScene(o = {}) {
   return Object.assign({ id: uid('s_'), name: '', episode: 1, duration: 5, mode: 'auto', prompt: '', voiceover: '',
-    firstFrame: null, lastFrame: null, refs: [], notes: {}, exclude: [], asked: [], audio: true, enhance: 'default', seed: '', takes: [], chosen: null }, o);
+    firstFrame: null, lastFrame: null, refs: [], notes: {}, exclude: [], asked: [], continueFrom: false, look: {}, audio: true, enhance: 'default', seed: '', takes: [], chosen: null }, o);
 }
 function uniqueTag(base, selfId) {
   let t = SH.slug(base) || 'subject', n = 1, out = t;
@@ -97,7 +100,7 @@ function loadProject() {
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
   for (const u of Object.values(P.subjects)) { u.kind = u.kind || 'person'; u.aliases = u.aliases || ''; }
-  for (const s of P.scenes) { s.exclude = s.exclude || []; s.asked = s.asked || []; s.notes = s.notes || {}; s.enhance = s.enhance || 'default'; if (s.chosen === undefined) s.chosen = null; }
+  for (const s of P.scenes) { s.look = s.look || {}; s.continueFrom = !!s.continueFrom; s.exclude = s.exclude || []; s.asked = s.asked || []; s.notes = s.notes || {}; s.enhance = s.enhance || 'default'; if (s.chosen === undefined) s.chosen = null; }
 }
 // Projects saved by the first versions kept one tag per image. Turn each into a subject.
 function migrateV1() {
@@ -124,7 +127,7 @@ function save() {
 const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
-  return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id);
+  return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id || s.takes.some((t) => t.lastFrame === id));
 }
 function dropMedia(id) { const m = P.media[id]; if (!m) return; if (m.file) fs.unlink(path.join(UP, path.basename(m.file)), () => {}); delete P.media[id]; }
 
@@ -176,8 +179,8 @@ async function nativeBody(s, r) {
 async function arkBody(s, r) {
   const content = [];
   if (r.prompt.trim()) content.push({ type: 'text', text: r.prompt });
-  content.push({ type: 'image_url', image_url: { url: 'asset://' + await ensureAsset(s.firstFrame) }, role: 'first_frame' });
-  if (s.lastFrame && P.media[s.lastFrame]) content.push({ type: 'image_url', image_url: { url: 'asset://' + await ensureAsset(s.lastFrame) }, role: 'last_frame' });
+  content.push({ type: 'image_url', image_url: { url: 'asset://' + await ensureAsset(r.firstFrame) }, role: 'first_frame' }); // r.firstFrame is the previous scene's last frame when continuing
+  if (r.lastFrame && P.media[r.lastFrame]) content.push({ type: 'image_url', image_url: { url: 'asset://' + await ensureAsset(r.lastFrame) }, role: 'last_frame' });
   const b = { model: MODEL, content, duration: Number(s.duration), ratio: P.aspectRatio, generate_audio: s.audio !== false };
   if (s.enhance === 'on') b.enhance_prompt = true; else if (s.enhance === 'off') b.enhance_prompt = false;
   if (s.seed !== '' && s.seed != null) b.seed = Number(s.seed);
@@ -192,9 +195,9 @@ function makeTake(s, api, rate, r) {
     rate, cost: +(Number(s.duration) * rate).toFixed(4), remoteId: null, video: null, error: null, mock: MOCK, seedUsed: null,
     sentPrompt: r.prompt,
     sentMedia: r.mode === 'frames'
-      ? [['First frame', s.firstFrame], ['Last frame', s.lastFrame]].filter((x) => x[1] && P.media[x[1]]).map(([label, id]) => Object.assign({ label }, pic(id)))
+      ? [[r.continued ? 'Continues from the previous scene' : 'First frame', r.firstFrame], ['Last frame', r.lastFrame]].filter((x) => x[1] && P.media[x[1]]).map(([label, id]) => Object.assign({ label }, pic(id)))
       : r.media.map((it) => Object.assign({ label: it.label, who: it.owners.map((o) => P.subjects[o.sid].name).join(', ') }, pic(it.id))),
-    source: JSON.parse(JSON.stringify({ prompt: s.prompt, refs: s.refs, notes: s.notes, exclude: s.exclude, duration: s.duration, mode: s.mode, audio: s.audio, enhance: s.enhance, seed: s.seed, firstFrame: s.firstFrame, lastFrame: s.lastFrame })) };
+    source: JSON.parse(JSON.stringify({ prompt: s.prompt, refs: s.refs, notes: s.notes, exclude: s.exclude, continueFrom: s.continueFrom, look: s.look, duration: s.duration, mode: s.mode, audio: s.audio, enhance: s.enhance, seed: s.seed, firstFrame: s.firstFrame, lastFrame: s.lastFrame })) };
   s.takes.push(t); save(); return t;
 }
 function fail(t, e) { t.status = 'failed'; t.error = String(e && e.message || e); save(); }
@@ -204,7 +207,9 @@ function startRealtime(s) {
   const t = makeTake(s, frames ? 'ark' : 'native', P.rates.realtime, r);
   (async () => {
     try {
-      if (MOCK) { t.remoteId = 'mock'; t.status = 'queued'; save(); setTimeout(() => { t.status = 'succeeded'; t.seedUsed = s.seed || '12345'; save(); }, 4000); return; }
+      if (MOCK) { t.remoteId = 'mock'; t.status = 'queued'; save(); setTimeout(() => { // in test mode an optional sample clip stands in for the result
+        try { if (process.env.SAND_MOCK_VIDEO) { fs.copyFileSync(process.env.SAND_MOCK_VIDEO, path.join(VID, t.id + '.mp4')); t.video = t.id + '.mp4'; } } catch (e) {}
+        t.status = 'succeeded'; t.seedUsed = s.seed || '12345'; save(); }, 4000); return; }
       // Creation is not idempotent, so it is sent once and never retried automatically.
       const resp = frames ? await sand('POST', ARK, { json: await arkBody(s, r) }) : await sand('POST', '/v2/generations', { json: await nativeBody(s, r) });
       t.remoteId = idFrom(resp.text); t.status = 'queued'; save();
@@ -338,13 +343,32 @@ function serveFile(req, res, file, noStore) {
     fs.createReadStream(file).pipe(res);
   });
 }
-const SCENE_FIELDS = ['name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'audio', 'enhance', 'seed', 'chosen'];
+// A minimal ZIP writer (no compression; video is already compressed). Streams each file, so nothing large sits in memory.
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crcUpdate = (crc, buf) => { for (let i = 0; i < buf.length; i++) crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8); return crc; };
+async function zipTo(res, entries) {
+  const central = []; let offset = 0; const w = (b) => { offset += b.length; return res.write(b) ? null : new Promise((r) => res.once('drain', r)); };
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8'), at = offset, head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(0x0808, 6); head.writeUInt16LE(0, 8); head.writeUInt32LE(0x00210000, 10); head.writeUInt16LE(name.length, 26);
+    await w(Buffer.concat([head, name])); let crc = 0xffffffff, size = 0;
+    if (e.data) { crc = crcUpdate(crc, e.data); size = e.data.length; await w(e.data); }
+    else for await (const chunk of fs.createReadStream(e.file)) { crc = crcUpdate(crc, chunk); size += chunk.length; await w(chunk); }
+    crc = (crc ^ 0xffffffff) >>> 0; const dd = Buffer.alloc(16); dd.writeUInt32LE(0x08074b50, 0); dd.writeUInt32LE(crc, 4); dd.writeUInt32LE(size, 8); dd.writeUInt32LE(size, 12); await w(dd);
+    central.push({ name, crc, size, at });
+  }
+  const start = offset;
+  for (const c of central) { const h = Buffer.alloc(46); h.writeUInt32LE(0x02014b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(20, 6); h.writeUInt16LE(0x0808, 8); h.writeUInt32LE(0x00210000, 12); h.writeUInt32LE(c.crc, 16); h.writeUInt32LE(c.size, 20); h.writeUInt32LE(c.size, 24); h.writeUInt16LE(c.name.length, 28); h.writeUInt32LE(c.at, 42); await w(Buffer.concat([h, c.name])); }
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length, 8); end.writeUInt16LE(central.length, 10); end.writeUInt32LE(offset - start, 12); end.writeUInt32LE(start, 16); res.end(end);
+}
+const SCENE_FIELDS = ['name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'continueFrom', 'look', 'audio', 'enhance', 'seed', 'chosen'];
 function cleanScene(s) {
   s.duration = Number(s.duration); s.episode = Math.max(1, Math.floor(Number(s.episode)) || 1);
   s.refs = [...new Set((s.refs || []).filter((id) => P.subjects[id]))];
   for (const k of ['exclude', 'asked']) s[k] = [...new Set((Array.isArray(s[k]) ? s[k] : []).filter((id) => P.subjects[id]))];
   const notes = {}; for (const id in s.notes || {}) if (P.subjects[id] && String(s.notes[id]).trim()) notes[id] = String(s.notes[id]).slice(0, 500); s.notes = notes;
   for (const k of ['firstFrame', 'lastFrame']) if (s[k] && !(P.media[s[k]] && P.media[s[k]].kind === 'image')) s[k] = null;
+  s.continueFrom = !!s.continueFrom; const look = {}; for (const k in SH.LOOK) if (s.look && SH.LOOK[k][1].includes(s.look[k])) look[k] = s.look[k]; s.look = look;
   if (!['auto', 'text', 'frames', 'references'].includes(s.mode)) s.mode = 'auto';
   if (!['default', 'on', 'off'].includes(s.enhance)) s.enhance = 'default';
   if (s.chosen && !s.takes.some((t) => t.id === s.chosen)) s.chosen = null;
@@ -382,7 +406,7 @@ const server = http.createServer(async (req, res) => {
     if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
-    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, canUndo: !!trash, refineEngine: process.env.ANTHROPIC_API_KEY ? 'ai' : 'builtin' } });
+    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: process.env.ANTHROPIC_API_KEY ? 'ai' : 'builtin' } });
 
     if (M === 'PATCH' && p === '/api/project') {
       const b = await readJson(req);
@@ -500,7 +524,60 @@ const server = http.createServer(async (req, res) => {
 
     if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/refine$/))) { // returns a suggestion; nothing is changed until the page accepts it
       const s = sceneById(m[1]); if (!s) return send(res, 404, { error: 'Scene not found.' });
-      try { return send(res, 200, await refine(s, P)); } catch (e) { return send(res, 400, { error: e.message }); }
+      const b = await readJson(req);
+      try { return send(res, 200, await refine(s, P, b && Number.isInteger(b.start) && Number.isInteger(b.end) && b.end > b.start ? { start: b.start, end: b.end } : null)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // ----- start from a script or an idea -----
+    if (M === 'POST' && p === '/api/extract') { // a .docx file in, its plain text out
+      const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 20 * 1024 * 1024) return send(res, 400, { error: 'That document is larger than 20 MB.' }); chunks.push(c); }
+      try { return send(res, 200, { text: docxText(Buffer.concat(chunks)) }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/plan') { // a proposal only; nothing is added until /api/plan/apply
+      const b = await readJson(req);
+      try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', P)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/plan/apply') {
+      const b = await readJson(req); const have = {}; let addedChars = 0;
+      for (const id in P.subjects) SH.forms(P.subjects[id]).forEach((f) => { have[f] = id; });
+      for (const c of (b.characters || []).slice(0, 40)) {
+        const name = String(c.name || '').trim().slice(0, 80); if (!name || have[name.toLowerCase()] || have[name.toLowerCase().replace(/^(the|a|an)\s+/, '')]) continue;
+        const id = uid('u_'), kind = SH.KINDS[c.kind] ? c.kind : 'person';
+        P.subjects[id] = { tag: '', name, kind, aliases: '', note: String(c.note || SH.KINDS[kind][1]).slice(0, 400), named: true, media: [] };
+        P.subjects[id].tag = uniqueTag(name, id); have[name.toLowerCase()] = id; addedChars++;
+      }
+      const blank = P.scenes.length === 1 && !String(P.scenes[0].prompt || '').trim() && !P.scenes[0].takes.length; // replace the empty starter scene
+      if (blank) P.scenes = [];
+      const made = (b.scenes || []).slice(0, 80).filter((x) => x && String(x.prompt || '').trim()).map((x) => newScene({ name: String(x.name || '').slice(0, 80), episode: Math.max(1, Math.floor(Number(x.episode)) || 1), duration: Math.max(4, Math.min(30, Math.round(Number(x.seconds)) || 8)), prompt: String(x.prompt) }));
+      P.scenes.push(...made); save();
+      return send(res, 200, { scenes: made.length, characters: addedChars, first: made[0] ? made[0].id : null });
+    }
+    // ----- download an episode: the chosen takes in order -----
+    if (M === 'GET' && (m = p.match(/^\/api\/episodes\/(\d+)\/download$/))) {
+      const ep = Number(m[1]), list = P.scenes.filter((s) => s.episode === ep), clips = [], safe = (x) => String(x || 'scene').replace(/[^\w .-]+/g, '').trim().replace(/\s+/g, '_').slice(0, 50) || 'scene';
+      list.forEach((s, i) => { const t = s.takes.find((x) => x.id === s.chosen && x.video); if (t && fs.existsSync(path.join(VID, t.video))) clips.push({ s, file: path.join(VID, t.video), name: `${String(i + 1).padStart(2, '0')}_${safe(s.name)}.mp4` }); });
+      if (!clips.length) return send(res, 400, { error: 'No scene in this episode has a chosen take with video yet.' });
+      const base = `${safe(P.name)}_episode_${ep}`;
+      if (u.searchParams.get('video') === '1') { // one joined file, when ffmpeg is installed on the server
+        if (!FFMPEG) return send(res, 400, { error: 'Joining clips into one video needs ffmpeg on the server. Download the clips as a ZIP instead.' });
+        const listFile = path.join(DATA, `.concat-${uid('')}.txt`), out = path.join(DATA, `.join-${uid('')}.mp4`);
+        fs.writeFileSync(listFile, clips.map((c) => `file '${c.file.replace(/'/g, "'\\''")}'`).join('\n'));
+        const done = (code) => { fs.unlink(listFile, () => {}); if (code !== 0 || !fs.existsSync(out)) return send(res, 500, { error: 'The clips could not be joined. Download them as a ZIP instead.' });
+          res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(out).size, 'Content-Disposition': `attachment; filename="${base}.mp4"` }); fs.createReadStream(out).on('close', () => fs.unlink(out, () => {})).pipe(res); };
+        const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', out], { stdio: 'ignore' });
+        ff.on('error', () => done(1)); ff.on('close', done); return;
+      }
+      const notes = [`${P.name}: episode ${ep}`, '', ...list.map((s, i) => { const c = clips.find((x) => x.s === s); return `${String(i + 1).padStart(2, '0')}. ${s.name || 'Untitled scene'}  (${c ? c.name : 'no chosen take'})${s.voiceover ? '\n    ' + s.voiceover.replace(/\n/g, '\n    ') : ''}`; })].join('\n') + '\n';
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${base}.zip"` });
+      return zipTo(res, [{ name: 'running_order_and_voiceover.txt', data: Buffer.from(notes, 'utf8') }, ...clips.map((c) => ({ name: c.name, file: c.file }))]);
+    }
+    if (M === 'POST' && (m = p.match(/^\/api\/takes\/([\w]+)\/lastframe$/))) { // the page captures a finished take's final frame and stores it here
+      const f = findTake(m[1]); const ct = (req.headers['content-type'] || '').split(';')[0].trim();
+      if (!f || !f.t.video || !['image/png', 'image/jpeg'].includes(ct)) { req.resume(); return send(res, 400, { error: 'Not a finished take, or not an image.' }); }
+      if (f.t.lastFrame && P.media[f.t.lastFrame]) { req.resume(); return send(res, 200, { id: f.t.lastFrame }); }
+      const id = uid('m_'), file = id + (ct === 'image/png' ? '.png' : '.jpg');
+      try { await receiveFile(req, path.join(UP, file), 30 * 1024 * 1024); } catch (e) { return send(res, 400, { error: 'That frame is too large.' }); }
+      P.media[id] = { file, name: `Last frame of ${f.s.name || 'scene'}`, mime: ct, kind: 'image', bytes: 0, duration: null, assetId: null, frameOf: f.t.id }; f.t.lastFrame = id; save();
+      return send(res, 200, { id, media: P.media[id] });
     }
     if (M === 'POST' && p === '/api/new-project') { // keeps the old project as a dated file in the data folder
       const b = await readJson(req);

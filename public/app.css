@@ -231,3 +231,26 @@ table.list td.advonly:first-child{width:26px}
 table.list td.advonly:nth-child(4){width:58px}
 #attach{max-width:86px;font-size:12px;border-radius:20px;padding:3px 6px}
 .pwrap .hl mark.off{background:#e9e9ee}
+
+/* ---------- script import, shots, continuity, timeline strip ---------- */
+#strip{margin:0 14px 10px;display:flex;gap:3px;height:34px;align-items:stretch}
+#strip .lab{font-size:11px;color:var(--mute);display:flex;align-items:center;padding-right:6px;white-space:nowrap}
+#strip button{border:1px solid var(--line);background:#fff;border-radius:6px;font-size:11px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px;cursor:pointer;min-width:26px;text-align:left}
+#strip button.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink)}
+#strip button.ok{background:var(--okbg);color:var(--ok)}#strip button.run{background:var(--infobg)}#strip button.pick{background:var(--soft)}
+#strip button.link{border-left:3px solid var(--accent)}
+body{padding-bottom:0}
+.opt{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px}
+.opt label{display:inline-flex;gap:6px;align-items:center}
+.planbox textarea{height:34vh;font:13px/1.5 ui-monospace,Menlo,monospace}
+.planlist{max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.planlist label{display:flex;gap:8px;padding:6px 8px;border-bottom:1px solid #efeff4;align-items:flex-start;font-size:13px}
+.planlist label small{color:var(--mute);display:block}
+.planlist .h{background:#fafafd;font-size:12px;color:var(--mute);font-weight:600;padding:5px 8px;border-bottom:1px solid var(--line)}
+.shotrow{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:start;border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px}
+.shotrow textarea{height:74px;font-size:12.5px}
+.shotrow .t{font-size:11px;color:var(--mute);margin-top:3px}
+.shotrow input{width:60px}
+.shotrow .mv{display:flex;flex-direction:column;gap:3px}
+.looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.looks label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:3px}

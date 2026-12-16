@@ -23,7 +23,8 @@
   </span>
   <a class="btn" id="logout" href="/logout" hidden>Sign out</a>
   <button class="btn" id="advtoggle" title="Show frames, batch pricing, seeds and other controls">Advanced</button>
-  <button class="btn" id="review">Watch episode</button>
+  <button class="btn" id="startfrom" title="Paste a script or type an idea, and get scenes and a cast proposed for you">Start from a script or idea</button>
+  <button class="btn" id="review">Watch &amp; download</button>
   <button class="btn primary" id="genall">Generate all…</button>
 </header>
 <div id="guide" hidden></div>
@@ -49,7 +50,9 @@
     <div class="cast" id="cast"></div>
   </section>
 </main>
+<div id="strip" hidden></div>
 <div id="toast" hidden></div>
+<datalist id="views"><option value="front view"><option value="side view"><option value="back view"><option value="on the left"><option value="on the right"></datalist>
 <div class="ac" id="ac" hidden></div>
 <dialog id="dlg"><div class="in" id="dlg-in"></div></dialog>
 <dialog id="libdlg" class="wide"><div class="in">

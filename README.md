@@ -24,6 +24,24 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Watch episode" plays your chosen takes in order.
 
+## Starting from a script or an idea
+
+"Start from a script or idea" at the top takes a pasted script, or a .txt, .md or .docx file, and proposes the scenes and the cast. You tick what you want and add it; nothing is generated or charged by importing.
+
+- **A script** is split by its scene headings (INT./EXT., "Scene 3", lines starting with `*`), or by paragraph if it has none. Names are guessed from speaker lines and repeated capitalized words. This works with no extra setup.
+- **A one-line idea** is planned into a short film of scenes and a cast. This needs the AI key (see Refine below).
+- PDF files cannot be read; copy the text out and paste it.
+
+## Joining scenes together
+
+- **Start where the previous scene ended.** Tick this under a scene's prompt and it opens on the last frame of the take you chose in the scene before, so the two clips join without a jump. The frame is captured automatically when you choose a take. If the earlier scene has no chosen take, generation is blocked before anything is spent. Character photos are not sent with a continuing scene, because Sand.ai does not allow a start frame and reference photos together.
+- **The strip along the bottom** shows the current episode's scenes sized by length; green ones have a chosen take, and a bar on the left edge marks a scene that continues from the one before.
+- **Watch & download** plays the chosen takes in order and downloads them: a ZIP of the clips numbered in order with your voice-over notes, or one joined video when ffmpeg is available on the server.
+
+## Editing shots
+
+When a prompt has timed shots, "Edit shots" lists them as rows you can reorder, retime, add or remove. Times are recalculated so they follow one another, and the clip length follows the total. Any change the app makes to a prompt (Refine, outlines, shots, going back to a take) can be undone with "Undo last change".
+
 ## What the app does for you
 
 - **Writes the reference notes.** When a scene is sent, each photo is numbered in the order its character first appears and gets a line like `@Image1: NeNe. Keep the face, hair and build.`, the form Sand.ai's prompt guide recommends. "See exactly what is sent" shows the final text and files.
@@ -35,17 +53,17 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 ## Refine: two engines
 
 - **Built-in (no setup).** Arranges your sentences into timed shots and adds the standard sections. It reorganizes; it does not rewrite.
-- **AI rewrite (optional).** Put an Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and restart. Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Each use costs a small amount on that account. Read the result before accepting it.
+- **AI rewrite (optional).** Put an Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and restart. Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Select part of a prompt first to refine only that part. The same key lets "Start from a script or idea" plan a film from one sentence. Each use costs a small amount on that account. Read the result before accepting it.
 
 ## Advanced
 
 The "Advanced" button reveals the rest:
 
-- Per scene, under "More for this scene": episode, input type, sound, Sand.ai's own prompt rewriting (turn it off to send a timed prompt exactly as written), seed, outlines, a note per character for this scene only (such as an outfit), start and end pictures, and voice-over notes for your edit.
+- Per scene, under "More for this scene": episode, input type, sound, Sand.ai's own prompt rewriting (turn it off to send a timed prompt exactly as written), seed, outlines, camera and look choices (shot size, angle, movement, lens, style, color; only what you pick is added to the prompt), a note per character for this scene only (such as an outfit), start and end pictures, and voice-over notes for your edit.
 - In the scene list: tick several scenes to change or generate them together; duplicate and reorder.
 - At the top: clip shape, batch pricing ($0.05 per second, slower, no guaranteed finish time) and editable prices, and "New project".
 - On takes: what was sent, compared line by line with the take before; download; remove; seed.
-- "Edit details" on the right: other names a character goes by, what to keep, a label for each view, and sharing one picture between two people ("on the left", "on the right").
+- "Edit details" on the right: other names a character goes by, what to keep, a label for each view (front, side, back), and sharing one picture between two people ("on the left", "on the right").
 
 Limits, from Sand.ai's guide: clips are 4 to 30 seconds; photos are PNG, JPEG or WebP under 30 MB and 16 megapixels; video references are MP4 or MOV, audio WAV or MP3, each 2 to 30 seconds; a scene can carry 10 photos, 5 videos and 5 audio clips. A scene with a start picture cannot also send character photos.
 

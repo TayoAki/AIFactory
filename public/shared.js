@@ -10,6 +10,28 @@
   var KINDS = { person: ['Person', 'Keep the face, hair and build.'], place: ['Place', 'Keep the layout and furniture.'], prop: ['Prop', 'Keep its shape and finish.'],
     style: ['Look or style', 'Keep the visual style only, not the content.'], camera: ['Camera move', 'Keep only the camera motion.'], sound: ['Sound', 'Keep the sound.'] };
 
+  // Optional camera and look choices. Only the ones you pick are written into the prompt.
+  var LOOK = {
+    size: ['Shot size', ['Extreme close-up', 'Close-up', 'Medium close-up', 'Medium shot', 'Wide shot', 'Extreme wide shot']],
+    angle: ['Angle', ['Eye level', 'Low angle', 'High angle', 'Over the shoulder', 'Point of view', 'Top-down']],
+    move: ['Camera movement', ['Locked off', 'Handheld', 'Slow push in', 'Pull back', 'Tracking', 'Pan', 'Orbit']],
+    lens: ['Lens', ['Wide lens, deep focus', 'Normal lens', 'Long lens, shallow focus', 'Macro']],
+    style: ['Style', ['Naturalistic film look', 'High-contrast noir', 'Glossy commercial', 'Handheld documentary', 'Soft vintage film', 'Hand-drawn animation']],
+    palette: ['Color', ['Warm tungsten', 'Cool blue night', 'Muted and desaturated', 'Saturated and bright', 'Black and white']],
+  };
+  function lookLines(scene) { var out = [], k = scene.look || {}; for (var key in LOOK) if (k[key]) out.push(LOOK[key][0] + ': ' + k[key] + '.'); return out; }
+  // "Start where the last scene ended": the previous scene's chosen take supplies this scene's first frame.
+  function continuity(scene, project) {
+    if (!scene.continueFrom) return null;
+    var list = project.scenes || [], i = -1; for (var n = 0; n < list.length; n++) if (list[n].id === scene.id) i = n;
+    var prev = i > 0 ? list[i - 1] : null;
+    if (!prev) return { error: 'This is the first scene, so there is nothing before it to continue from.' };
+    var name = prev.name || 'the scene before', t = (prev.takes || []).filter(function (x) { return x.id === prev.chosen; })[0];
+    if (!t) return { error: 'Choose a take in "' + name + '" first. This scene is set to start on its last frame.', prev: prev };
+    if (!t.lastFrame || !hasFile(project, t.lastFrame)) return { error: 'The last frame of "' + name + '" is not captured yet. Open that scene once and it is saved automatically.', prev: prev };
+    return { frame: t.lastFrame, prev: prev };
+  }
+
   function slug(s) { return String(s || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30); }
   function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
   function stop(x) { x = String(x || '').trim(); return x ? x + (/[.!?]$/.test(x) ? '' : '.') : ''; }
@@ -121,6 +143,26 @@
     return { segments: segs, issues: issues, end: end };
   }
 
+  // Splits a prompt into what comes before its timed shots, the shots, and what comes after, so shots can be
+  // reordered or retimed as rows and written back.
+  function splitShots(prompt) {
+    var text = String(prompt || ''), re = /^[ \t]*(?:shot[ \t]*\d+[ \t]*\|[ \t]*)?(\d+(?:\.\d+)?)[ \t]*(?:s|sec|seconds)?[ \t]*[\u2013\u2014-][ \t]*(\d+(?:\.\d+)?)[ \t]*(?:s|sec|seconds?)?[ \t]*(?:\|.*)?$/gim, marks = [], m;
+    while ((m = re.exec(text))) marks.push({ at: m.index, end: m.index + m[0].length, start: +m[1], stop: +m[2] });
+    if (!marks.length) return null;
+    var shots = [], post = '';
+    for (var i = 0; i < marks.length; i++) {
+      var body = text.slice(marks[i].end, i + 1 < marks.length ? marks[i + 1].at : text.length);
+      if (i === marks.length - 1) { var cut = body.search(/\n[ \t]*\n[ \t]*\[[^\]\n]+\][ \t]*(\n|$)/); if (cut >= 0) { post = body.slice(cut); body = body.slice(0, cut); } }
+      shots.push({ seconds: Math.max(marks[i].stop - marks[i].start, 0.5), text: body.replace(/^\n+|\s+$/g, '') });
+    }
+    return { pre: text.slice(0, marks[0].at), shots: shots, post: post };
+  }
+  function joinShots(parts) {
+    var at = 0, f = function (n) { return (Math.round(n * 2) / 2).toFixed(1); };
+    var body = parts.shots.map(function (sh) { var a = at; at += Number(sh.seconds) || 0.5; return f(a) + '\u2013' + f(at) + ' seconds\n' + String(sh.text || '').trim(); }).join('\n\n');
+    return parts.pre + body + (parts.post || '');
+  }
+
   // A mention is a "note" when it starts a line and is followed by a colon, e.g. "@nene: NeNe. Keep her face."
   function atNoteStart(text, offset, len) {
     var ls = text.lastIndexOf('\n', offset - 1) + 1;
@@ -128,8 +170,11 @@
   }
 
   function resolve(scene, project) {
+    var cont = continuity(scene, project), original = scene;
+    if (cont && cont.frame) scene = Object.assign({}, scene, { firstFrame: cont.frame, mode: 'frames' });
     var subs = project.subjects || {}, media = project.media || {}, map = tagMap(project), mode = modeOf(scene, project);
     var errors = [], warnings = [], tips = [], fixes = [], src = String(scene.prompt || ''), notes = scene.notes || {};
+    if (cont && cont.error) errors.push(cont.error);
     var att = attached(scene, project), sl = mode === 'references' ? sendList(scene, project) : { items: [], dropped: [] };
     var labels = {}, noted = {}, unknown = [];
     sl.items.forEach(function (it) { it.owners.forEach(function (o) { (labels[o.sid] = labels[o.sid] || []).push(it.label); }); });
@@ -177,6 +222,7 @@
       if (fr) lines.push(fr + ': ' + cap(subs[sid].name) + '.' + (n ? ' ' + n : ''));
       else if (n) lines.push(cap(subs[sid].name) + ': ' + n);
     });
+    if (cont && cont.frame) lines.unshift('First frame image: the last frame of the previous scene. Continue the action from it with no cut.');
     if (lines.length) {
       var head = /^\[Reference assets\][ \t]*$/mi.exec(prompt);
       if (head) {
@@ -185,6 +231,9 @@
         prompt = prompt.slice(0, at) + '\n' + lines.map(function (x) { return bullet + x; }).join('\n') + prompt.slice(at);
       } else prompt = (/^\[[^\]\n]+\][ \t]*$/m.test(prompt) ? '[Reference assets]\n' : '') + lines.join('\n') + '\n\n' + prompt;
     }
+
+    var lk = lookLines(scene);
+    if (lk.length) prompt = prompt.replace(/\s+$/, '') + '\n\n[Camera and look]\n' + lk.join('\n');
 
     // Checks. Errors block a generation; warnings are shown before you spend.
     var d = Number(scene.duration);
@@ -203,7 +252,7 @@
     if (sl.dropped.length) warnings.push(sl.dropped.length + ' reference file' + (sl.dropped.length > 1 ? 's are' : ' is') + ' left out: a clip can carry 10 images, 5 videos and 5 audio clips, 20 in total.');
     if (unknown.length) warnings.push('Nothing is named ' + unknown.map(function (t) { return '@' + t; }).join(', ') + '. It is sent as typed.');
     var bare = att.filter(function (sid) { return subs[sid].named && !subjectMedia(project, sid).length; });
-    if (bare.length) tips.push({ type: 'addFile', sids: bare, text: bare.map(function (sid) { return cap(subs[sid].name); }).join(', ') + (bare.length > 1 ? ' have' : ' has') + ' no photo yet. Without one, the look can change from scene to scene.' });
+    if (bare.length && mode !== 'frames') tips.push({ type: 'addFile', sids: bare, text: bare.map(function (sid) { return cap(subs[sid].name); }).join(', ') + (bare.length > 1 ? ' have' : ' has') + ' no photo yet. Without one, the look can change from scene to scene.' });
     if (mode !== 'references') {
       var unsent = att.filter(function (sid) { return subjectMedia(project, sid).length && !(mode === 'frames' && frameOf(sid)); });
       if (unsent.length) tips.push({ type: 'unsent', sids: unsent, text: unsent.map(function (sid) { return cap(subs[sid].name); }).join(', ') + (mode === 'frames' ? ' cannot be sent together with a first frame' : ' is not sent with text-only input') + ', so only the name is used.' });
@@ -213,9 +262,9 @@
     var tl = timeline(scene.prompt, d);
     tl.issues.forEach(function (x) { warnings.push(x); });
     if (tl.end != null && Number.isInteger(tl.end) && tl.end >= 4 && tl.end <= 30 && tl.end !== d) fixes.push({ type: 'duration', value: tl.end, label: 'Set the clip to ' + tl.end + ' s' });
-    return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att };
+    return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame) };
   }
 
-  var api = { KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS };
+  var api = { LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);
