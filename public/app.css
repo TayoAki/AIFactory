@@ -334,3 +334,19 @@ body{padding-bottom:0}
 .wzchoice .btn{text-align:left;padding:14px;white-space:normal;height:auto}
 .wzchoice small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
 @media(max-width:700px){.wzchoice{grid-template-columns:1fr}}
+
+/* series setup: the interview */
+.wzchat{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+.wzchat .talk{display:flex;flex-direction:column;min-height:0}
+.wzchat .msgs{height:44vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafafd;display:flex;flex-direction:column;gap:8px}
+.wzchat .msg{max-width:85%;padding:8px 11px;border-radius:12px;background:#fff;border:1px solid var(--line);white-space:pre-wrap;font-size:14px;line-height:1.45}
+.wzchat .msg.me{align-self:flex-end;background:var(--accent);border-color:var(--accent);color:#fff}
+.wzchat .msg.wait{color:var(--mute);font-style:italic}
+.wzchat .say{display:flex;gap:8px;margin-top:8px;align-items:flex-end}
+.wzchat .say textarea{font:14px/1.4 inherit;resize:none}
+.wzchat .sofar{border:1px solid var(--line);border-radius:10px;padding:10px;height:calc(44vh + 62px);overflow:auto;font-size:13px}
+.wzchat .sofar .h{font-weight:700;margin-bottom:8px}
+.wzchat .f{margin-bottom:9px}.wzchat .f small{display:block;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.wzchat .tag{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:1px 8px;margin:0 4px 4px 0;background:var(--soft);color:var(--accent);font-weight:600;font-size:12px}
+.wzchat .story{white-space:pre-wrap;line-height:1.45}
+@media(max-width:800px){.wzchat{grid-template-columns:1fr}.wzchat .sofar{height:auto}}

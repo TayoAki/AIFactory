@@ -1,6 +1,6 @@
 'use strict';
 // "Refine" turns a rough description into a prompt shaped the way Sand.ai's MAGI-2 guide recommends.
-// With ANTHROPIC_API_KEY set it asks an AI model to rewrite it. Without a key it uses built-in rules,
+// With an AI key set (OPENROUTER_API_KEY or ANTHROPIC_API_KEY) it asks an AI model to rewrite it. Without a key it uses built-in rules,
 // which reorganize and time what you wrote but do not improve the wording.
 const SH = require('./public/shared.js');
 const fmt = (n) => (Math.round(n * 2) / 2).toFixed(1);
@@ -24,10 +24,11 @@ function builtin(scene, project) {
   const names = SH.attached(scene, project).map((id) => project.subjects[id].name), hasLine = /["“][^"”]{2,}["”]/.test(text);
   const prompt = `[Overview]\n${text.replace(/\s+/g, ' ')}\n\n[Timeline]\n${timeline.join('\n\n')}\n\n[Sound and text]\n${hasLine ? 'Dialogue is spoken exactly as quoted above. ' : ''}Natural sound that fits the setting. No music unless the scene calls for it. No subtitles or captions.\n\n[Visuals and continuity]\n${names.length ? `Keep ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]} looking the same from shot to shot: face, clothing and position. ` : ''}Consistent light and color throughout.`;
   notes.push(`Your ${sentences.length === 1 ? 'sentence was' : sentences.length + ' sentences were'} arranged into ${shots.length === 1 ? 'one timed shot' : shots.length + ' timed shots'} across ${d} seconds, with sound and continuity sections added.`,
-    'This used the built-in rules, which reorganize but do not rewrite. For a fuller rewrite with camera and action detail, add ANTHROPIC_API_KEY to the .env file.');
+    'This used the built-in rules, which reorganize but do not rewrite. For a fuller rewrite with camera and action detail, add an AI key (OPENROUTER_API_KEY) to your settings.');
   return { prompt, notes };
 }
 
+const llm = require('./llm.js');
 const SYSTEM = `You rewrite a rough scene description into a prompt for the MAGI-2 video model, following its prompt guide.
 
 Output plain text with exactly these sections, each heading on its own line:
@@ -45,42 +46,29 @@ Rules:
 - If the description is already structured this way, make only the fixes it needs.
 Return only the prompt, with no preamble and no code fences.`;
 
-async function ai(scene, project, key) {
+async function ai(scene, project) {
   const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none yet)';
   const user = `Clip duration: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast and references available:\n${cast}\n\nRough description:\n${scene.prompt}`;
-  const r = await fetch((process.env.ANTHROPIC_API_BASE || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages', {
-    method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': process.env.ANTHROPIC_VERSION || '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: process.env.REFINE_MODEL || 'claude-sonnet-5-5', max_tokens: 2000, system: SYSTEM, messages: [{ role: 'user', content: user }] }) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`The AI refine request failed (${r.status}). ${(data.error && data.error.message) || ''}`.trim());
-  if (data.stop_reason === 'refusal') throw new Error('The AI model declined to rewrite this prompt. You can still use Tidy, or send your own wording.');
-  const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim().replace(/^```\w*\n?|\n?```$/g, '');
-  if (!text) throw new Error('The AI model returned nothing.');
+  let text; try { text = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 2000, what: 'AI refine' }); }
+  catch (e) { if (e.refused) throw new Error('The AI model declined to rewrite this prompt. You can still send your own wording.'); throw e; }
   const d = Number(scene.duration), tl = SH.timeline(text, d), notes = ['Rewritten by an AI model into the guide’s structure. Read it before using it: check that nothing was added that you did not intend.'];
   let prompt = text; if (tl.segments.length && tl.issues.length) { prompt = retime(text, d); notes.push(`Its timing did not quite fit, so the segments were adjusted to run from 0 to ${d} seconds.`); }
   return { prompt, notes };
 }
 // Rewrites only the selected part of a prompt. Everything outside the selection is returned untouched.
-async function aiPart(scene, project, key, sel) {
+async function aiPart(scene, project, sel) {
   const full = String(scene.prompt), part = full.slice(sel.start, sel.end);
   const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => u.name).join(', ') || '(none)';
-  const r = await fetch((process.env.ANTHROPIC_API_BASE || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages', {
-    method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': process.env.ANTHROPIC_VERSION || '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: process.env.REFINE_MODEL || 'claude-sonnet-5-5', max_tokens: 1200,
-      system: 'You improve one passage of a prompt for the MAGI-2 video model. Make it concrete and filmable: who acts, how others respond, what changes, framing and camera if it helps. Use only what the passage and its context give you; do not invent characters, events or dialogue, and keep quoted lines word for word. Keep any time range lines exactly as they are. Use the cast names exactly. Return only the rewritten passage, about the same length, with no preamble.',
-      messages: [{ role: 'user', content: `Cast: ${cast}\n\nFull prompt, for context only:\n${full}\n\nRewrite only this passage:\n${part}` }] }) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`The AI refine request failed (${r.status}). ${(data.error && data.error.message) || ''}`.trim());
-  if (data.stop_reason === 'refusal') throw new Error('The AI model declined to rewrite this passage.');
-  const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim().replace(/^```\w*\n?|\n?```$/g, '');
-  if (!text) throw new Error('The AI model returned nothing.');
+  let text; try { text = await llm.chat({ system: 'You improve one passage of a prompt for the MAGI-2 video model. Make it concrete and filmable: who acts, how others respond, what changes, framing and camera if it helps. Use only what the passage and its context give you; do not invent characters, events or dialogue, and keep quoted lines word for word. Keep any time range lines exactly as they are. Use the cast names exactly. Return only the rewritten passage, about the same length, with no preamble.',
+    messages: [{ role: 'user', content: `Cast: ${cast}\n\nFull prompt, for context only:\n${full}\n\nRewrite only this passage:\n${part}` }], maxTokens: 1200, what: 'AI refine' }); }
+  catch (e) { if (e.refused) throw new Error('The AI model declined to rewrite this passage.'); throw e; }
   return { prompt: full.slice(0, sel.start) + text + full.slice(sel.end), notes: ['Only the selected passage was rewritten. Everything else is unchanged.'], part: true };
 }
 async function refine(scene, project, sel) {
   if (!String(scene.prompt || '').trim()) throw new Error('Write a sentence or two about what happens first.');
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (sel) { if (!key) throw new Error('Refining just a selected passage needs the AI model (ANTHROPIC_API_KEY). Without a selection, Refine arranges the whole prompt using built-in rules.'); return Object.assign({ engine: 'ai' }, await aiPart(scene, project, key, sel)); }
-  if (key) return Object.assign({ engine: 'ai' }, await ai(scene, project, key));
+  const key = llm.available();
+  if (sel) { if (!key) throw new Error('Refining just a selected passage needs the AI model (an OPENROUTER_API_KEY in your settings). Without a selection, Refine arranges the whole prompt using built-in rules.'); return Object.assign({ engine: 'ai' }, await aiPart(scene, project, sel)); }
+  if (key) return Object.assign({ engine: 'ai' }, await ai(scene, project));
   return Object.assign({ engine: 'builtin' }, builtin(scene, project));
 }
 module.exports = { refine, builtin, retime };

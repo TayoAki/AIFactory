@@ -6,6 +6,7 @@ const ROOT = __dirname;
 const SH = require('./public/shared.js');
 const { refine } = require('./refine.js');
 const { plan, docxText, findCast } = require('./plan.js');
+const llm = require('./llm.js'), { interview } = require('./setup.js');
 const zlib = require('zlib'), { spawn, spawnSync } = require('child_process');
 
 (function loadEnv() {
@@ -439,7 +440,7 @@ const server = http.createServer(async (req, res) => {
     if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
-    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: process.env.ANTHROPIC_API_KEY ? 'ai' : 'builtin' } });
+    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: llm.available() ? 'ai' : 'builtin' } });
 
     if (M === 'PATCH' && p === '/api/project') {
       const b = await readJson(req);
@@ -589,6 +590,10 @@ const server = http.createServer(async (req, res) => {
     if (M === 'POST' && p === '/api/plan') { // a proposal only; nothing is added until /api/plan/apply
       const b = await readJson(req);
       try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', P)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/setup/chat') { // the next setup question, with the summary so far; nothing is saved here
+      const b = await readJson(req);
+      try { return send(res, 200, await interview(b.messages, P)); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (M === 'POST' && p === '/api/cast-names') { // names that recur in a piece of text; built-in rules, nothing is added
       const b = await readJson(req);

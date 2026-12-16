@@ -1,9 +1,10 @@
 'use strict';
 // Turns a script, or a one-line idea, into a proposed cast and list of scenes. Nothing is added to the
 // project until the page shows the proposal and the user accepts it.
-// A script can be split by built-in rules. An idea needs the AI model (ANTHROPIC_API_KEY).
+// A script can be split by built-in rules. An idea needs the AI model (OPENROUTER_API_KEY or ANTHROPIC_API_KEY).
 const zlib = require('zlib');
 const SH = require('./public/shared.js');
+const llm = require('./llm.js');
 
 // ----- reading a .docx (a zip of XML) without any dependencies -----
 function docxText(buf) {
@@ -71,18 +72,13 @@ Rules:
 - "characters" lists every recurring person, place and prop that should look the same across scenes. "name" is how prompts call it (short, e.g. "NeNe", "the condo"). "note" says what to keep, e.g. "Keep the face, hair and build."
 - Each scene is one clip of 4 to 15 whole seconds. "name" is a short title. "prompt" describes what happens in plain, filmable sentences using the characters' exact names, with any dialogue as SPEAKER (delivery): "line".
 - Use at most 40 scenes.`;
-async function aiPlan(text, mode, key, ratio) {
+async function aiPlan(text, mode, ratio) {
   const ask = mode === 'idea'
     ? `Turn this idea into a short film of 6 to 12 scenes with a clear beginning, turn and ending. Invent only what the idea needs.\n\nAspect ratio: ${ratio}\nIdea:\n${text}`
     : `Split this script into scenes faithfully. Do not invent events, characters or dialogue, and keep every quoted line word for word. Keep its episode numbers if it has them.\n\nAspect ratio: ${ratio}\nScript:\n${text}`;
-  const r = await fetch((process.env.ANTHROPIC_API_BASE || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages', {
-    method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': process.env.ANTHROPIC_VERSION || '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: process.env.REFINE_MODEL || 'claude-sonnet-5-5', max_tokens: 8000, system: SYSTEM, messages: [{ role: 'user', content: ask }] }) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`The AI planning request failed (${r.status}). ${(data.error && data.error.message) || ''}`.trim());
-  if (data.stop_reason === 'refusal') throw new Error('The AI model declined to plan this. You can still paste a script and split it with the built-in rules.');
-  const raw = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim().replace(/^```\w*\n?|\n?```$/g, '');
-  let j; try { j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch (e) { throw new Error('The AI model replied in a form this app could not read. Try again.'); }
+  let raw; try { raw = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: ask }], maxTokens: 8000, what: 'AI planning' }); }
+  catch (e) { if (e.refused) throw new Error('The AI model declined to plan this. You can still paste a script and split it with the built-in rules.'); throw e; }
+  const j = llm.json(raw); if (!j) throw new Error('The AI model replied in a form this app could not read. Try again.');
   return clean(j);
 }
 function clean(j) {
@@ -95,9 +91,8 @@ function clean(j) {
 async function plan(text, mode, project) {
   text = String(text || '').trim(); if (text.length < 8) throw new Error('Paste a script, or type a sentence about the film you want.');
   if (text.length > 120000) throw new Error('That is too long to plan in one go. Paste one episode at a time.');
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (key) return Object.assign({ engine: 'ai' }, await aiPlan(text, mode, key, project.aspectRatio));
-  if (mode === 'idea') throw new Error('Planning a film from an idea needs the AI model. Add ANTHROPIC_API_KEY to your settings, or paste a full script and it will be split into scenes without it.');
+  if (llm.available()) return Object.assign({ engine: 'ai' }, await aiPlan(text, mode, project.aspectRatio));
+  if (mode === 'idea') throw new Error('Planning a film from an idea needs the AI model. Add OPENROUTER_API_KEY to your settings, or paste a full script and it will be split into scenes without it.');
   return Object.assign({ engine: 'builtin' }, clean({ characters: findCast(text), scenes: splitScript(text) }));
 }
 module.exports = { plan, splitScript, findCast, docxText };

@@ -859,17 +859,43 @@ function projectEmpty() { const p = S.project; return !Object.keys(p.subjects).l
 function seriesSetup(startAt) {
   const d = $('#dlg'), STEPS = ['Your series', 'Your cast', 'Reference sheets', 'First episode'], ai = S.config.refineEngine === 'ai';
   let at = startAt || 0, suggested = [], note = '', fresh = false;
+  // With an AI key, the first step is a short interview: one question at a time, with a summary that fills in as you answer.
+  let form = !ai, summary = null, thinking = false, round = 0; const chat = []; // round changes when the series is swapped, so a late reply about the old one is dropped
+  const hasSummary = () => !!(summary && (summary.name || summary.story || summary.characters.length));
+  const askNext = async (said) => {
+    if (thinking) return; if (said) chat.push({ role: 'user', content: said, show: said });
+    thinking = true; draw(); const mine = round;
+    try { const r = await api('POST', '/api/setup/chat', { messages: chat.map((m) => ({ role: m.role, content: m.content })) }); if (mine !== round) return; chat.push({ role: 'assistant', content: r.raw, show: r.reply, done: r.done }); if (r.series) summary = r.series; }
+    catch (e) { if (mine !== round) return; note = e.message; if (said) chat.pop(); } // the answer goes back in the box to send again
+    const failed = said && !chat.some((m) => m.role === 'user' && m.show === said);
+    thinking = false; draw(); if (failed && $('#wz-say')) $('#wz-say').value = said;
+  };
+  const useSummary = async () => {
+    const sm = summary, name = sm.name || S.project.name;
+    await api('PATCH', '/api/project', { name, aspectRatio: sm.aspectRatio, story: sm.story });
+    const have = new Set(Object.values(S.project.subjects).flatMap((u) => SH.forms(u)));
+    for (const c of sm.characters) { const low = c.name.toLowerCase(); if (have.has(low) || have.has(low.replace(/^(the|a|an)\s+/, ''))) continue; await api('POST', '/api/subjects', { name: c.name, kind: c.kind }); have.add(low); }
+    await sync(); suggested = []; at = 1; draw();
+  };
+  const freshLink = () => (projectEmpty() ? '' : `<p class="mini" style="margin-top:10px">This sets up the series you have open. <button class="linkbtn" data-wz="fresh">${fresh ? 'The one you have now is kept as a file. Click again to start empty.' : 'Start a new, empty series instead'}</button></p>`);
+  const chatBody = () => `<p class="hint">Answer in your own words. A few questions and your series is set up; say "you decide" to let it choose, or "that's enough" to stop. <button class="linkbtn" data-wz="form">Fill in a form instead</button></p>
+    <div class="wzchat"><div class="talk"><div class="msgs" id="wz-msgs">${chat.map((m) => `<div class="msg ${m.role === 'user' ? 'me' : ''}">${esc(m.show)}</div>`).join('')}${thinking ? '<div class="msg wait">Thinking…</div>' : ''}</div>
+      <div class="say"><textarea id="wz-say" rows="2" placeholder="Type your answer, then Enter" ${thinking ? 'disabled' : ''}></textarea><button class="btn primary" data-wz="say" ${thinking ? 'disabled' : ''}>Send</button></div></div>
+      <div class="sofar"><div class="h">Your series so far</div>${hasSummary() ? `<div class="f"><small>Name</small>${esc(summary.name || 'Not named yet')}</div><div class="f"><small>Shape</small>${esc(summary.aspectRatio)}</div>
+        <div class="f"><small>Cast and places</small>${summary.characters.map((c) => `<span class="tag" title="${esc(c.look)}">${esc(c.name)}</span>`).join('') || '<span class="mini">None yet</span>'}</div>
+        <div class="f"><small>Story</small><div class="story">${esc(summary.story || 'Not written yet')}</div></div>` : '<p class="mini">It fills in here as you answer. Nothing is saved until you choose to use it.</p>'}</div></div>${freshLink()}`;
   const named = () => Object.keys(S.project.subjects).filter((id) => subj(id).named).sort((a, b) => subj(a).name.localeCompare(subj(b).name));
   const waiting = () => Object.keys(S.project.subjects).filter((id) => !subj(id).named);
   const kinds = (sel, attr) => `<select ${attr}>${Object.keys(SH.KINDS).map((k) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${SH.KINDS[k][0]}</option>`).join('')}</select>`;
   const reload = async () => { await softSync(); draw(); }; // the screen behind follows along
   const body = () => {
     const p = S.project;
-    if (at === 0) return `<p class="hint">A series is one project: its cast and look stay the same from episode to episode. You can change any of this later.</p>
+    if (at === 0 && !form) return chatBody();
+    if (at === 0) return `${ai ? '<p class="mini" style="margin:0 0 6px"><button class="linkbtn" data-wz="chat">Answer a few questions instead</button></p>' : ''}<p class="hint">A series is one project: its cast and look stay the same from episode to episode. You can change any of this later.</p>
       <label class="wzl">Name of the series</label><input type="text" id="wz-name" value="${esc(p.name === 'Untitled project' ? '' : p.name)}" placeholder="e.g. The Lighthouse Keepers">
       <label class="wzl">Shape of the video</label><select id="wz-ratio">${[['9:16', 'Tall, for phones (9:16)'], ['16:9', 'Wide (16:9)'], ['1:1', 'Square (1:1)'], ['4:3', '4:3'], ['3:4', '3:4'], ['21:9', 'Cinema (21:9)']].map(([v, l]) => `<option value="${v}" ${p.aspectRatio === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="wzl">What is the story? <span class="mini">optional</span></label><textarea id="wz-story" rows="7" placeholder="A few sentences: who it is about, where it happens, and what happens. Use your characters' names and they are suggested on the next step.">${esc(p.story || '')}</textarea>
-      ${projectEmpty() ? '' : `<p class="mini" style="margin-top:10px">This sets up the series you have open. <button class="linkbtn" data-wz="fresh">${fresh ? 'The one you have now is kept as a file. Click again to start empty.' : 'Start a new, empty series instead'}</button></p>`}`;
+      ${freshLink()}`;
     if (at === 1) {
       const have = new Set(Object.values(p.subjects).flatMap((u) => SH.forms(u))), sug = suggested.filter((n) => !have.has(n.toLowerCase()));
       return `<p class="hint">Add everyone and everything that should look the same in every scene: people, places, props. Use the name you will write in your prompts.</p>
@@ -903,8 +929,9 @@ function seriesSetup(startAt) {
     d.className = 'wide';
     $('#dlg-in').innerHTML = `<div class="wzsteps">${STEPS.map((t, i) => `<span class="${i === at ? 'now' : i < at ? 'done' : ''}"><b>${i < at ? '✓' : i + 1}</b>${t}</span>`).join('')}</div><h2>${STEPS[at]}</h2>
       ${note ? `<div class="issues bad">${esc(note)}</div>` : ''}${body()}
-      <div class="acts">${at ? '<button class="btn" data-wz="back">Back</button>' : ''}<span class="grow"></span><button class="btn" data-x="0">${at === 3 ? 'Close' : 'Finish later'}</button>${at < 3 ? '<button class="btn primary" data-wz="next">Next</button>' : ''}</div>`;
+      <div class="acts">${at ? '<button class="btn" data-wz="back">Back</button>' : ''}<span class="grow"></span><button class="btn" data-x="0">${at === 3 ? 'Close' : 'Finish later'}</button>${at === 0 && !form ? `<button class="btn primary" data-wz="use" ${hasSummary() && !thinking ? '' : 'disabled'}>Use this and continue</button>` : at < 3 ? '<button class="btn primary" data-wz="next">Next</button>' : ''}</div>`;
     note = '';
+    if (at === 0 && !form) { const m = $('#wz-msgs'); m.scrollTop = m.scrollHeight; const box = $('#wz-say'); if (box && !thinking) box.focus(); }
   };
   const addName = async (name, kind) => { name = String(name || '').trim(); if (!name) return; if (Object.values(S.project.subjects).some((u) => SH.forms(u).includes(name.toLowerCase()))) { note = `"${name}" is already in your cast.`; return draw(); } await api('POST', '/api/subjects', { name, kind }); await reload(); const i = $('#wz-new'); if (i) i.focus(); };
   const upload = async (files, sid) => {
@@ -925,7 +952,8 @@ function seriesSetup(startAt) {
     suggested = story.trim().length > 20 ? (await api('POST', '/api/cast-names', { text: story }).catch(() => ({ names: [] }))).names : [];
   };
   d.oninput = null;
-  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'wz-new') { e.preventDefault(); addName(e.target.value, $('#wz-newkind').value).catch(showError); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'wz-say') { e.preventDefault(); const v = e.target.value.trim(); if (v) askNext(v); return; }
+    if (e.key === 'Enter' && e.target.id === 'wz-new') { e.preventDefault(); addName(e.target.value, $('#wz-newkind').value).catch(showError); } };
   d.onchange = async (e) => {
     const t = e.target, row = t.closest('[data-id]'), id = row && row.dataset.id; if (!id) return;
     try {
@@ -945,7 +973,11 @@ function seriesSetup(startAt) {
       const a = b.dataset.wz;
       if (a === 'next') { b.disabled = true; if (at === 0) await saveStep0(); else if (at === 1 && $('#wz-new').value.trim()) await addName($('#wz-new').value, $('#wz-newkind').value); at++; draw(); }
       else if (a === 'back') { at--; draw(); }
-      else if (a === 'fresh') { if (!fresh) { fresh = true; return draw(); } await api('POST', '/api/new-project', { name: 'Untitled project' }); store.set('guideDone', '0'); sel = null; checked.clear(); fresh = false; suggested = []; await sync(); draw(); }
+      else if (a === 'say') { const v = $('#wz-say').value.trim(); if (v) askNext(v); }
+      else if (a === 'use') { b.disabled = true; await useSummary(); }
+      else if (a === 'form') { form = true; draw(); }
+      else if (a === 'chat') { form = false; draw(); if (!chat.length) askNext(); }
+      else if (a === 'fresh') { if (!fresh) { fresh = true; return draw(); } await api('POST', '/api/new-project', { name: 'Untitled project' }); store.set('guideDone', '0'); sel = null; checked.clear(); fresh = false; suggested = []; round++; thinking = false; chat.length = 0; summary = null; await sync(); draw(); if (!form) askNext(); }
       else if (a === 'add') await addName($('#wz-new').value, $('#wz-newkind').value);
       else if (a === 'sug') await addName(b.dataset.n, 'person');
       else if (a === 'del' && id) { await api('DELETE', '/api/subjects/' + id); await reload(); }
@@ -960,7 +992,7 @@ function seriesSetup(startAt) {
   d.ondrop = (e) => { if (at !== 2 || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const c = e.target.closest('.wzcard'); upload([...e.dataTransfer.files], c ? c.dataset.id : null).catch(showError); };
   d.oncancel = null;
   d.addEventListener('close', () => { d.onkeydown = d.ondragover = d.ondrop = null; store.set('setupSeen', '1'); sync().catch(showError); }, { once: true });
-  flush().catch(() => {}).then(() => { draw(); d.showModal(); });
+  flush().catch(() => {}).then(() => { draw(); d.showModal(); if (at === 0 && !form) askNext(); });
 }
 $('#setup').onclick = () => seriesSetup(0);
 

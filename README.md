@@ -30,7 +30,7 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Series setup" at the top walks through the same things in four steps, and opens by itself on a new, empty project:
 
-1. **Your series.** Its name, the shape of the video, and a few sentences about the story.
+1. **Your series.** With an AI key set, this is a short interview: it asks one question at a time (what it is about, the lead, the others, the places, the format, the style, how episode 1 opens) and a summary fills in beside it. Say "you decide" to let it choose, and press "Use this and continue" when it looks right; nothing is saved before that. Without a key, or if you prefer, it is a short form: the name, the shape of the video, and a few sentences about the story.
 2. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions.
 3. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out.
 4. **First episode.** Plan scenes from your story or a script, or go straight to writing scene 1.
@@ -84,7 +84,7 @@ The guide says to tell people apart by position when they share a picture ("on t
 ## Refine: two engines
 
 - **Built-in (no setup).** Arranges your sentences into timed shots and adds the standard sections. It reorganizes; it does not rewrite.
-- **AI rewrite (optional).** Put an Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and restart. Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Select part of a prompt first to refine only that part. The same key lets "Start from a script or idea" plan a film from one sentence. Each use costs a small amount on that account. Read the result before accepting it.
+- **AI rewrite (optional).** Put an OpenRouter key after `OPENROUTER_API_KEY=` in `.env` and restart (an Anthropic key after `ANTHROPIC_API_KEY=` works too; `AI_MODEL` changes the model). Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Select part of a prompt first to refine only that part. The same key powers the series setup questions and lets "Start from a script or idea" plan a film from one sentence. Each use costs a small amount on that account. Read the result before accepting it.
 
 ## Advanced
 
@@ -107,7 +107,7 @@ Prices default to Sand.ai's published $0.08 per second. The top bar shows the to
 The app can run on a host so you can use it from anywhere. Online, it always requires a password:
 
 - Set `APP_PASSWORD` (8 characters or more). The server refuses to start online without it, because anyone who reaches the app can spend money with your Sand.ai key.
-- Set `SAND_API_KEY`, and `ANTHROPIC_API_KEY` if you use the AI rewrite, in the host's Variables. Never put keys in the code or the repository.
+- Set `SAND_API_KEY`, and `OPENROUTER_API_KEY` if you use the AI writing, in the host's Variables. Never put keys in the code or the repository.
 - Set `DATA_DIR` to a persistent volume (for example `/data`), or your project, uploads and videos are lost on every redeploy.
 - On Railway the public address is allowed automatically. On other hosts set `ALLOWED_HOSTS` to your domain.
 
@@ -123,4 +123,4 @@ Your keys stay in `.env` (or the host's Variables) and are never sent to the bro
 
 ## Not yet tested against the live services
 
-The Sand.ai requests follow its documentation as of December 2026 and were tested against a stand-in server, as was the AI rewrite. Generate one short scene first. The least certain parts are uploading video and audio references, the seed reported on a finished take, and the default AI model name (`REFINE_MODEL` in `.env` changes it).
+The Sand.ai requests follow its documentation as of December 2026 and were tested against a stand-in server. Generate one short scene first. The least certain parts are uploading video and audio references and the seed reported on a finished take. The AI writing (setup questions, planning, Refine) was run for real through OpenRouter.
