@@ -149,7 +149,11 @@ pre.sent .del{background:#fde7e4;color:var(--bad);display:block}pre.sent .ins{ba
 body.adv .advonly{display:revert!important}
 body.adv span.advonly.row{display:inline-flex!important}
 .row{display:inline-flex;gap:8px;align-items:center}
-header .stat{padding:4px 10px}
+header .stat{padding:4px 9px}
+header{flex-wrap:nowrap}
+header .stat span{white-space:nowrap}
+#pname{width:auto;min-width:120px;flex:0 1 240px}
+@media (max-width:1500px){header .stat span{display:none}header .stat b{margin:0}}
 header .stat b{font-size:15px}
 #advtoggle.on{background:var(--soft);border-color:var(--accent);color:var(--accent)}
 main{grid-template-columns:270px minmax(0,1fr) 290px}
@@ -222,7 +226,9 @@ details.more>summary{cursor:pointer;color:var(--mute);font-size:12px;text-transf
 .linkbtn{border:0;background:transparent;color:var(--accent);cursor:pointer;padding:0;font-size:12px;text-decoration:underline}
 main{grid-template-columns:310px minmax(0,1fr) 290px}
 body.adv main{grid-template-columns:370px minmax(0,1fr) 290px}
-table.list{table-layout:fixed}
+table.list{table-layout:auto}
+table.list tr.row td:nth-child(3){width:100%}
+table.list input.nm{width:100%}
 table.list input.nm{min-width:0}
 table.list td.n{width:26px}
 table.list td.c-cost{width:92px;text-align:right}

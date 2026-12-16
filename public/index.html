@@ -9,10 +9,10 @@
 <body>
 <header>
   <input id="pname" aria-label="Project name">
-  <span class="stat"><b id="st-secs">0 s</b><span>total</span></span>
-  <span class="stat"><b id="st-est">$0.00</b><span>to generate everything once</span></span>
-  <span class="stat"><b id="st-spent">$0.00</b><span>spent</span></span>
-  <span class="stat"><b id="st-ready">0 / 0</b><span>scenes done</span></span>
+  <span class="stat" title="Total length of all scenes"><b id="st-secs">0 s</b><span>total</span></span>
+  <span class="stat" title="Cost to generate every scene once"><b id="st-est">$0.00</b><span>to generate everything once</span></span>
+  <span class="stat" title="Spent on finished takes"><b id="st-spent">$0.00</b><span>spent</span></span>
+  <span class="stat" title="Scenes with a chosen take"><b id="st-ready">0 / 0</b><span>scenes done</span></span>
   <span class="grow"></span>
   <span class="advonly row">
     <label class="mini">Shape <select id="ratio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
@@ -23,7 +23,7 @@
   </span>
   <a class="btn" id="logout" href="/logout" hidden>Sign out</a>
   <button class="btn" id="advtoggle" title="Show frames, batch pricing, seeds and other controls">Advanced</button>
-  <button class="btn" id="startfrom" title="Paste a script or type an idea, and get scenes and a cast proposed for you">Start from a script or idea</button>
+  <button class="btn" id="startfrom" title="Paste a script or type an idea, and get scenes and a cast proposed for you">Import script or idea</button>
   <button class="btn" id="review">Watch &amp; download</button>
   <button class="btn primary" id="genall">Generate all…</button>
 </header>
