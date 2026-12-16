@@ -23,6 +23,7 @@
   </span>
   <a class="btn" id="logout" href="/logout" hidden>Sign out</a>
   <button class="btn" id="advtoggle" title="Show frames, batch pricing, seeds and other controls">Advanced</button>
+  <button class="btn" id="setup" title="Name your series, add the cast and their reference sheets, and plan the first episode, one step at a time">Series setup</button>
   <button class="btn" id="startfrom" title="Paste a script or type an idea, and get scenes and a cast proposed for you">Import script or idea</button>
   <button class="btn" id="review">Watch &amp; download</button>
   <button class="btn primary" id="genall">Generate all…</button>
@@ -46,6 +47,8 @@
   <section id="editor"></section>
   <section id="castpane">
     <div class="toolbar"><b>Characters &amp; references</b><span class="grow"></span><button class="btn small advonly" id="openlib">Edit details</button></div>
+    <div class="castbar"><span class="seg" id="castfilter" title="Show everyone, or only who is in the scene you have open"><button data-v="scene">This scene</button><button data-v="all">Everyone</button></span></div>
+    <div class="meter" id="castmeter" hidden></div>
     <div class="dropzone" id="castdrop"><b>+ Add a character or reference</b><br>Drop photos here or click to choose. Then type a name.</div>
     <button class="btn primary" id="tagbtn" hidden style="margin:0 8px 8px"></button>
     <div class="cast" id="cast"></div>

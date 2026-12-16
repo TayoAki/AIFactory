@@ -26,6 +26,23 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Watch episode" plays your chosen takes in order.
 
+## Setting up a series, step by step
+
+"Series setup" at the top walks through the same things in four steps, and opens by itself on a new, empty project:
+
+1. **Your series.** Its name, the shape of the video, and a few sentences about the story.
+2. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions.
+3. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out.
+4. **First episode.** Plan scenes from your story or a script, or go straight to writing scene 1.
+
+Everything is saved as you go, so you can stop at any step. Nothing is generated or charged.
+
+## Showing only who is in the scene
+
+Above the cast on the right, "This scene" narrows the list to the characters in the scene you have open, and "Everyone" shows the whole cast. Uploads that still need a name always show.
+
+Under it, a line shows what the open scene sends against what MAGI-2 accepts in one clip: 10 photos, 5 videos and 5 audio clips. When a scene goes over, the extra files are left out, the line turns amber, and the characters affected are outlined.
+
 ## Starting from a script or an idea
 
 "Start from a script or idea" at the top takes a pasted script, or a .txt, .md or .docx file, and proposes the scenes and the cast. You tick what you want and add it; nothing is generated or charged by importing.

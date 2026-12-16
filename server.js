@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), fsp = fs.promises, path = requ
 const ROOT = __dirname;
 const SH = require('./public/shared.js');
 const { refine } = require('./refine.js');
-const { plan, docxText } = require('./plan.js');
+const { plan, docxText, findCast } = require('./plan.js');
 const zlib = require('zlib'), { spawn, spawnSync } = require('child_process');
 
 (function loadEnv() {
@@ -444,6 +444,7 @@ const server = http.createServer(async (req, res) => {
     if (M === 'PATCH' && p === '/api/project') {
       const b = await readJson(req);
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
+      if (typeof b.story === 'string') P.story = b.story.slice(0, 8000); // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
       if (Array.isArray(b.ignoredNames)) P.ignoredNames = b.ignoredNames.filter((x) => typeof x === 'string').slice(0, 200);
@@ -589,6 +590,10 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       try { return send(res, 200, await plan(b.text, b.mode === 'idea' ? 'idea' : 'script', P)); } catch (e) { return send(res, 400, { error: e.message }); }
     }
+    if (M === 'POST' && p === '/api/cast-names') { // names that recur in a piece of text; built-in rules, nothing is added
+      const b = await readJson(req);
+      return send(res, 200, { names: findCast(String(b.text || '').slice(0, 120000)).map((c) => c.name) });
+    }
     if (M === 'POST' && p === '/api/plan/apply') {
       const b = await readJson(req); const have = {}; let addedChars = 0;
       for (const id in P.subjects) SH.forms(P.subjects[id]).forEach((f) => { have[f] = id; });
@@ -636,7 +641,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       if (P.scenes.some((s) => s.takes.some((t) => ACTIVE.has(t.status)))) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
       clearTimeout(saveTimer); fs.writeFileSync(path.join(DATA, `project-archived-${Date.now()}.json`), JSON.stringify(P, null, 1));
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [] };
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: '' };
       trash = null; save(); return send(res, 200, { ok: true });
     }
 

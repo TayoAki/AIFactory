@@ -297,3 +297,40 @@ body{padding-bottom:0}
 .tagcard select{width:100%;font-size:12px}
 .tagcard .fn{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px}
 .tagcard .same{color:var(--ok);margin-top:4px;min-height:15px}
+
+/* cast panel: who is shown, and what the open scene sends against the model's limits */
+.castbar{padding:8px 8px 0;display:flex}
+.castbar .seg{flex:1}.castbar .seg button{flex:1;font-size:12px;padding:5px 6px}
+.meter{margin:8px 8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fafafd;font-size:12px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.meter .t{flex-basis:100%;font-size:11px}
+.meter b{color:var(--ink)}
+.meter .full,.meter .full b{color:var(--warn)}
+.meter.over{border-color:#e0a800;background:var(--warnbg)}
+.meter .warnt{flex-basis:100%}
+.cc.overlimit{border-color:#e0a800}
+/* series setup */
+.wzsteps{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.wzsteps span{flex:1;min-width:120px;display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:9px;color:var(--mute);font-size:12px}
+.wzsteps span b{width:20px;height:20px;border-radius:50%;background:var(--soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none;font-size:11px}
+.wzsteps span.now{border-color:var(--accent);color:var(--ink);font-weight:600}
+.wzsteps span.done b{background:var(--okbg);color:var(--ok)}
+.wzl{display:block;font-weight:600;margin:12px 0 4px}
+#wz-name,#wz-ratio{width:100%;max-width:420px;padding:7px 8px}
+#wz-story{font:14px/1.5 inherit}
+.wzsug{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.wzrows{max-height:50vh;overflow:auto}
+.wzrow{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.wzrow input[type=text]{flex:1;min-width:0;padding:6px 8px;font-weight:600}
+.wzrow.add{border-bottom:0}.wzrow.add input[type=text]{font-weight:400}
+.wzgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;max-height:46vh;overflow:auto;padding:2px}
+.wzcard{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px}
+.wzcard.unnamed{border-color:#e0a800;background:#fffbee}
+.wzcard.over{border-color:var(--accent);background:var(--soft)}
+.wzcard>input[type=text]{width:100%;padding:6px 8px;font-weight:600}
+.wzfiles{margin:8px 0 6px}
+.wzfile{display:flex;gap:6px;align-items:center;margin-bottom:5px}
+.wzfile select{flex:1;min-width:0;font-size:12px}
+.wzchoice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wzchoice .btn{text-align:left;padding:14px;white-space:normal;height:auto}
+.wzchoice small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
+@media(max-width:700px){.wzchoice{grid-template-columns:1fr}}
