@@ -1,0 +1,8 @@
+{
+  "name": "scene-grid",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spreadsheet-style front end for Sand.ai MAGI-2",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

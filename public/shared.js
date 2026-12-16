@@ -1,0 +1,221 @@
+// Rules used by both the server and the page: how a scene's prompt, subjects and media turn into what Sand.ai receives.
+// The conventions follow Sand.ai's MAGI-2 prompt guide: media are labelled @Image1, @Image2... in the order sent, each
+// gets a note line ("@Image1: Maggie. Keep her face."), and the rest of the prompt calls the subject by name.
+(function (root) {
+  'use strict';
+  var TAG_RE = /@([A-Za-z0-9_]+)/g;
+  var LIMITS = { image: 10, video: 5, audio: 5, total: 20, mediaSeconds: 30 };
+  var KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio' };
+  // What a reference is, and the note the app writes for it unless you change it.
+  var KINDS = { person: ['Person', 'Keep the face, hair and build.'], place: ['Place', 'Keep the layout and furniture.'], prop: ['Prop', 'Keep its shape and finish.'],
+    style: ['Look or style', 'Keep the visual style only, not the content.'], camera: ['Camera move', 'Keep only the camera motion.'], sound: ['Sound', 'Keep the sound.'] };
+
+  function slug(s) { return String(s || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30); }
+  function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
+  function stop(x) { x = String(x || '').trim(); return x ? x + (/[.!?]$/.test(x) ? '' : '.') : ''; }
+  // "@nene" is a tag; "a@nene.com" is not.
+  function isTagAt(text, offset) { return offset === 0 || !/[A-Za-z0-9_@.]/.test(text.charAt(offset - 1)); }
+  function tagMap(project) { var m = {}, s = project.subjects || {}; for (var id in s) if (s[id].tag) m[s[id].tag] = id; return m; }
+  function rx(x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  // Every way a subject can be written in plain words: its name, the name without "the", and any other names given.
+  function forms(u) {
+    var out = [], add = function (x) { x = String(x || '').trim().toLowerCase(); if (x.length >= 2 && out.indexOf(x) < 0) out.push(x); };
+    add(u.name); add(String(u.name || '').replace(/^(the|a|an)\s+/i, ''));
+    String(u.aliases || '').split(',').forEach(add);
+    return out;
+  }
+  // Finds subjects in a prompt, whether typed as @tag or just by name. Longer names win, so
+  // "present-day NeNe" is not also read as "NeNe". Returns [{start, end, sid, how}] in order.
+  function spans(prompt, project) {
+    var text = String(prompt || ''), subs = project.subjects || {}, byForm = {}, list = [], map = tagMap(project), out = [], m;
+    for (var id in subs) if (subs[id].named) forms(subs[id]).forEach(function (f) { if (!byForm[f]) { byForm[f] = id; list.push(f); } });
+    list.sort(function (x, y) { return y.length - x.length; });
+    var re = new RegExp('@([A-Za-z0-9_]+)' + (list.length ? '|(?<![A-Za-z0-9_@.])(' + list.map(rx).join('|') + ')(?![A-Za-z0-9_])' : ''), 'gi');
+    while ((m = re.exec(text))) {
+      if (m[1] !== undefined) { if (isTagAt(text, m.index) && map[m[1].toLowerCase()]) out.push({ start: m.index, end: m.index + m[0].length, sid: map[m[1].toLowerCase()], how: 'tag' }); }
+      else out.push({ start: m.index, end: m.index + m[0].length, sid: byForm[m[2].toLowerCase()], how: 'name' });
+    }
+    return out;
+  }
+  function mentions(prompt) { // explicit @tags only, in order of first appearance
+    var out = [], seen = {}, m, text = String(prompt || ''); TAG_RE.lastIndex = 0;
+    while ((m = TAG_RE.exec(text))) { if (!isTagAt(text, m.index)) continue; var t = m[1].toLowerCase(); if (!seen[t]) { seen[t] = 1; out.push(t); } }
+    return out;
+  }
+  function subjectMedia(project, sid) {
+    var s = (project.subjects || {})[sid], media = project.media || {};
+    return s ? (s.media || []).filter(function (m) { return media[m.id] && media[m.id].file; }) : [];
+  }
+  // Subjects this scene uses: the ones its prompt names, in order, then any attached by hand.
+  // Subjects the user removed from this scene (scene.exclude) are left out unless attached by hand.
+  function attached(scene, project) {
+    var subs = project.subjects || {}, out = [], skip = scene.exclude || [];
+    spans(scene.prompt, project).forEach(function (sp) { if (out.indexOf(sp.sid) < 0 && skip.indexOf(sp.sid) < 0) out.push(sp.sid); });
+    (scene.refs || []).forEach(function (id) { if (subs[id] && out.indexOf(id) < 0) out.push(id); });
+    return out;
+  }
+  // The media that would be sent, in order, with who appears in each and its @label.
+  function sendList(scene, project) {
+    var media = project.media || {}, items = [], index = {}, counts = { image: 0, video: 0, audio: 0 }, dropped = [];
+    attached(scene, project).forEach(function (sid) {
+      subjectMedia(project, sid).forEach(function (m) {
+        if (index[m.id]) { index[m.id].owners.push({ sid: sid, where: m.where || '' }); return; }
+        var kind = media[m.id].kind || 'image';
+        if (counts[kind] >= LIMITS[kind] || items.length >= LIMITS.total) { if (dropped.indexOf(m.id) < 0) dropped.push(m.id); return; }
+        counts[kind]++;
+        var it = { id: m.id, kind: kind, label: '@' + KIND_LABEL[kind] + counts[kind], owners: [{ sid: sid, where: m.where || '' }] };
+        index[m.id] = it; items.push(it);
+      });
+    });
+    return { items: items, dropped: dropped };
+  }
+  function hasFile(project, id) { var m = (project.media || {})[id]; return !!(m && m.file); }
+  function modeOf(scene, project) {
+    if (scene.mode && scene.mode !== 'auto') return scene.mode;
+    if (scene.firstFrame && hasFile(project, scene.firstFrame)) return 'frames';
+    return sendList(scene, project).items.length ? 'references' : 'text';
+  }
+
+  // When a short name could mean two subjects that are both in play ("NeNe" and "present-day NeNe"), ask once.
+  function questions(scene, project) {
+    var subs = project.subjects || {}, att = attached(scene, project), asked = scene.asked || [], out = [];
+    var plain = {}; spans(scene.prompt, project).forEach(function (sp) { if (sp.how === 'name') plain[sp.sid] = 1; });
+    att.forEach(function (a) {
+      if (!plain[a] || asked.indexOf(a) >= 0 || (scene.refs || []).indexOf(a) >= 0) return;
+      var fa = forms(subs[a]);
+      att.forEach(function (b) {
+        if (b === a) return; var nb = String(subs[b].name || '').toLowerCase();
+        if (fa.some(function (f) { return f !== nb && new RegExp('(^|\\W)' + rx(f) + '($|\\W)').test(nb); })) out.push({ a: a, b: b });
+      });
+    });
+    return out;
+  }
+  // Capitalized words used more than once that are not a known subject: possibly a character that has not been added.
+  var NOT_NAMES = /^(Cut|Shot|Hold|Close|Medium|Wide|Then|Meanwhile|At|From|In|On|The|No|One|Two|Three|Dialogue|Ambience|Black|First|Last|Episode|Atlanta|Freaknik)$/;
+  function unknownNames(scene, project) {
+    var text = String(scene.prompt || ''), known = spans(text, project), count = {}, m, re = /(?<=[a-z,;:] )([A-Z][a-z]{2,})(?![A-Za-z])/g, ignore = project.ignoredNames || [];
+    while ((m = re.exec(text))) {
+      var i = m.index; if (known.some(function (k) { return i >= k.start && i < k.end; })) continue;
+      if (NOT_NAMES.test(m[1]) || ignore.indexOf(m[1]) >= 0) continue;
+      count[m[1]] = (count[m[1]] || 0) + 1;
+    }
+    // Seen mid-sentence at least once, and at least twice in all (a second use may start a sentence).
+    return Object.keys(count).filter(function (k) { return (text.match(new RegExp('(?<![A-Za-z])' + k + '(?![A-Za-z])', 'g')) || []).length >= 2; }).slice(0, 3);
+  }
+
+  // Reads time ranges such as "0.0–3.0 seconds" or "Shot 2 | 3–6 seconds | title" that sit on a line of their own.
+  var SEG_RE = /^[ \t]*(?:shot[ \t]*\d+[ \t]*\|[ \t]*)?(\d+(?:\.\d+)?)[ \t]*(?:s|sec|seconds)?[ \t]*[–—-][ \t]*(\d+(?:\.\d+)?)[ \t]*(?:s|sec|seconds?)?[ \t]*(?:\|.*)?$/gim;
+  function timeline(prompt, duration) {
+    var segs = [], m, text = String(prompt || ''), issues = []; SEG_RE.lastIndex = 0;
+    while ((m = SEG_RE.exec(text))) segs.push({ start: +m[1], end: +m[2] });
+    if (!segs.length) return { segments: segs, issues: issues, end: null };
+    var f = function (n) { return (Math.round(n * 10) / 10) + ' s'; };
+    if (segs[0].start > 0.001) issues.push('The timeline starts at ' + f(segs[0].start) + ', not at 0.');
+    for (var i = 0; i < segs.length; i++) {
+      if (segs[i].end <= segs[i].start) issues.push('The segment ' + f(segs[i].start) + ' to ' + f(segs[i].end) + ' has no length.');
+      if (i && segs[i].start - segs[i - 1].end > 0.001) issues.push('Nothing is planned between ' + f(segs[i - 1].end) + ' and ' + f(segs[i].start) + '.');
+      if (i && segs[i - 1].end - segs[i].start > 0.001) issues.push('Segments overlap between ' + f(segs[i].start) + ' and ' + f(segs[i - 1].end) + '.');
+    }
+    var end = segs[segs.length - 1].end, d = Number(duration);
+    if (isFinite(d) && Math.abs(end - d) > 0.001) issues.push('The timeline ends at ' + f(end) + ' but the clip is set to ' + f(d) + ', so the content would be ' + (end > d ? 'compressed' : 'stretched') + ' to fit.');
+    return { segments: segs, issues: issues, end: end };
+  }
+
+  // A mention is a "note" when it starts a line and is followed by a colon, e.g. "@nene: NeNe. Keep her face."
+  function atNoteStart(text, offset, len) {
+    var ls = text.lastIndexOf('\n', offset - 1) + 1;
+    return /^[ \t]*(?:[-*•][ \t]*)?$/.test(text.slice(ls, offset)) && /^[ \t]*(?:\([^)\n]*\))?[ \t]*:/.test(text.slice(offset + len, offset + len + 200));
+  }
+
+  function resolve(scene, project) {
+    var subs = project.subjects || {}, media = project.media || {}, map = tagMap(project), mode = modeOf(scene, project);
+    var errors = [], warnings = [], tips = [], fixes = [], src = String(scene.prompt || ''), notes = scene.notes || {};
+    var att = attached(scene, project), sl = mode === 'references' ? sendList(scene, project) : { items: [], dropped: [] };
+    var labels = {}, noted = {}, unknown = [];
+    sl.items.forEach(function (it) { it.owners.forEach(function (o) { (labels[o.sid] = labels[o.sid] || []).push(it.label); }); });
+    function tagOf(sid) { return '@' + subs[sid].tag; }
+    function list(ids) { return ids.map(tagOf).join(', '); }
+    function frameOf(sid) { // does this subject's media include the row's first or last frame?
+      var ids = (subs[sid].media || []).map(function (m) { return m.id; });
+      return scene.firstFrame && ids.indexOf(scene.firstFrame) >= 0 ? 'First frame image' : scene.lastFrame && ids.indexOf(scene.lastFrame) >= 0 ? 'Last frame image' : null;
+    }
+    function named(name, offset) { return /(^|[.!?:]["')\]]?\s+|\n\s*(?:[-*•]\s*)?)$/.test(src.slice(Math.max(0, offset - 12), offset)) ? cap(name) : name; }
+
+    // A hand-written note line for a subject that is not being sent loses its "@tag:" lead.
+    src = src.replace(/^([ \t]*(?:[-*•][ \t]*)?)@([A-Za-z0-9_]+)[ \t]*(?:\([^)\n]*\))?[ \t]*:[ \t]*/gm, function (whole, lead, raw) {
+      var sid = map[raw.toLowerCase()];
+      if (!sid || labels[sid] || (mode === 'frames' && frameOf(sid))) return whole;
+      noted[sid] = 1; return lead;
+    });
+    var prompt = src.replace(TAG_RE, function (whole, raw, offset) {
+      if (!isTagAt(src, offset)) return whole;
+      var sid = map[raw.toLowerCase()];
+      if (!sid) { if (unknown.indexOf(raw) < 0) unknown.push(raw); return whole; }
+      var name = named(subs[sid].name || subs[sid].tag, offset);
+      if (atNoteStart(src, offset, whole.length)) {
+        if (labels[sid]) { noted[sid] = 1; return labels[sid].join(', '); }
+        if (mode === 'frames' && frameOf(sid)) { noted[sid] = 1; return frameOf(sid); }
+      }
+      return name;
+    });
+
+    // Note lines written from the library for everything that has no hand-written note.
+    var lines = [], firstFor = {};
+    function keep(sid) { var first = !firstFor[sid]; firstFor[sid] = 1; return first ? [stop(subs[sid].note), stop(notes[sid])].filter(Boolean).join(' ') : ''; }
+    sl.items.forEach(function (it) {
+      var owners = it.owners.filter(function (o) { return !noted[o.sid]; });
+      if (!owners.length) return;
+      var who = owners.length === 1
+        ? cap(subs[owners[0].sid].name) + (owners[0].where ? ', ' + owners[0].where : '')
+        : owners.map(function (o, i) { var n = subs[o.sid].name; return (i ? n : cap(n)) + (o.where ? ' ' + o.where : ''); }).join('; ');
+      var k = owners.map(function (o) { return keep(o.sid); }).filter(Boolean).join(' ');
+      lines.push(it.label + ': ' + who + '.' + (k ? ' ' + k : ''));
+    });
+    att.forEach(function (sid) { // subjects that cannot send media still pass on their scene note as plain text
+      if (labels[sid] || noted[sid]) return;
+      var fr = mode === 'frames' ? frameOf(sid) : null, n = stop(notes[sid]);
+      if (fr) lines.push(fr + ': ' + cap(subs[sid].name) + '.' + (n ? ' ' + n : ''));
+      else if (n) lines.push(cap(subs[sid].name) + ': ' + n);
+    });
+    if (lines.length) {
+      var head = /^\[Reference assets\][ \t]*$/mi.exec(prompt);
+      if (head) {
+        var from = head.index + head[0].length, gap = prompt.indexOf('\n\n', from), at = gap < 0 ? prompt.length : gap;
+        var bullet = /^\n[ \t]*- /.test(prompt.slice(from, from + 6)) ? '- ' : '';
+        prompt = prompt.slice(0, at) + '\n' + lines.map(function (x) { return bullet + x; }).join('\n') + prompt.slice(at);
+      } else prompt = (/^\[[^\]\n]+\][ \t]*$/m.test(prompt) ? '[Reference assets]\n' : '') + lines.join('\n') + '\n\n' + prompt;
+    }
+
+    // Checks. Errors block a generation; warnings are shown before you spend.
+    var d = Number(scene.duration);
+    if (!Number.isInteger(d) || d < 4 || d > 30) errors.push('Duration must be a whole number from 4 to 30 seconds.');
+    if (prompt.length > 15000) errors.push('The prompt is over 15,000 characters once references are written in.');
+    if (mode === 'frames' && !(scene.firstFrame && hasFile(project, scene.firstFrame))) errors.push('Frames input needs a first frame image.');
+    if (mode === 'references' && !sl.items.length) errors.push('References input needs at least one subject with an image, video or audio.');
+    if (mode !== 'frames' && !String(scene.prompt || '').trim()) errors.push('A prompt is required.');
+    if (scene.seed !== '' && scene.seed != null && !/^\d+$/.test(String(scene.seed))) errors.push('Seed must be a whole number or empty.');
+    var unnamed = att.filter(function (sid) { return !subs[sid].named; });
+    if (unnamed.length) errors.push((unnamed.length > 1 ? unnamed.length + ' attached references need' : 'An attached reference needs') + ' a name before ' + (unnamed.length > 1 ? 'they' : 'it') + ' can be used.');
+    ['video', 'audio'].forEach(function (k) {
+      var secs = sl.items.filter(function (it) { return it.kind === k; }).reduce(function (n, it) { return n + (Number(media[it.id].duration) || 0); }, 0);
+      if (secs > LIMITS.mediaSeconds + 0.05) errors.push('Reference ' + k + ' adds up to ' + Math.round(secs) + ' s; the limit is ' + LIMITS.mediaSeconds + ' s in total.');
+    });
+    if (sl.dropped.length) warnings.push(sl.dropped.length + ' reference file' + (sl.dropped.length > 1 ? 's are' : ' is') + ' left out: a clip can carry 10 images, 5 videos and 5 audio clips, 20 in total.');
+    if (unknown.length) warnings.push('Nothing is named ' + unknown.map(function (t) { return '@' + t; }).join(', ') + '. It is sent as typed.');
+    var bare = att.filter(function (sid) { return subs[sid].named && !subjectMedia(project, sid).length; });
+    if (bare.length) tips.push({ type: 'addFile', sids: bare, text: bare.map(function (sid) { return cap(subs[sid].name); }).join(', ') + (bare.length > 1 ? ' have' : ' has') + ' no photo yet. Without one, the look can change from scene to scene.' });
+    if (mode !== 'references') {
+      var unsent = att.filter(function (sid) { return subjectMedia(project, sid).length && !(mode === 'frames' && frameOf(sid)); });
+      if (unsent.length) tips.push({ type: 'unsent', sids: unsent, text: unsent.map(function (sid) { return cap(subs[sid].name); }).join(', ') + (mode === 'frames' ? ' cannot be sent together with a first frame' : ' is not sent with text-only input') + ', so only the name is used.' });
+    }
+    if (mode !== 'frames' && scene.lastFrame) warnings.push('The last frame is only used with frames input.');
+    if (/\u2039[^\u203a\n]*\u203a/.test(prompt)) warnings.push('Template hints in \u2039angle marks\u203a are still in the prompt. Replace or delete them.');
+    var tl = timeline(scene.prompt, d);
+    tl.issues.forEach(function (x) { warnings.push(x); });
+    if (tl.end != null && Number.isInteger(tl.end) && tl.end >= 4 && tl.end <= 30 && tl.end !== d) fixes.push({ type: 'duration', value: tl.end, label: 'Set the clip to ' + tl.end + ' s' });
+    return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att };
+  }
+
+  var api = { KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
+})(this);

@@ -1,0 +1,548 @@
+'use strict';
+// Scene Grid: a local front end for Sand.ai MAGI-2.
+// Zero dependencies. Needs Node 18 or newer. Run: node server.js
+const http = require('http'), fs = require('fs'), fsp = fs.promises, path = require('path'), crypto = require('crypto');
+const ROOT = __dirname;
+const SH = require('./public/shared.js');
+const { refine } = require('./refine.js');
+
+(function loadEnv() {
+  try {
+    for (const line of fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  } catch (e) { /* no .env yet */ }
+})();
+
+const PORT = +process.env.PORT || 4173;
+const API = (process.env.SAND_API_BASE || 'https://api.sand.ai').replace(/\/$/, '');
+const KEY = process.env.SAND_API_KEY || '';
+const MOCK = process.env.SAND_MOCK === '1';
+const MODEL = process.env.SAND_MODEL || 'magi-2';
+const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const UP = path.join(DATA, 'uploads'), VID = path.join(DATA, 'videos'), PFILE = path.join(DATA, 'project.json');
+for (const d of [DATA, UP, VID]) fs.mkdirSync(d, { recursive: true });
+
+const uid = (p) => p + crypto.randomBytes(5).toString('hex');
+
+// ---------- where it runs, and who may use it ----------
+// On your own computer it listens only locally and needs no login. Anywhere else (HOST=0.0.0.0, or on Railway)
+// it must have APP_PASSWORD set, and refuses to start without one: the app can spend money with your Sand.ai key.
+const HOSTED = !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID) || (process.env.HOST && !['127.0.0.1', 'localhost'].includes(process.env.HOST));
+const HOST = process.env.HOST || (HOSTED ? '0.0.0.0' : '127.0.0.1');
+const PASSWORD = process.env.APP_PASSWORD || '';
+const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]'].concat((process.env.ALLOWED_HOSTS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean), process.env.RAILWAY_PUBLIC_DOMAIN ? [process.env.RAILWAY_PUBLIC_DOMAIN.toLowerCase()] : []);
+if (HOSTED && PASSWORD.length < 8) { console.error('Refusing to start: this server is reachable from the internet, so APP_PASSWORD must be set to at least 8 characters.'); process.exit(1); }
+const SESSION_DAYS = 14;
+let SECRET; // signs login cookies; kept in the data folder so logins survive a restart
+function sessionSecret() {
+  if (SECRET) return SECRET; const f = path.join(DATA, '.session-secret');
+  try { SECRET = fs.readFileSync(f, 'utf8').trim(); } catch (e) {}
+  if (!SECRET || SECRET.length < 32) { SECRET = crypto.randomBytes(32).toString('hex'); try { fs.writeFileSync(f, SECRET, { mode: 0o600 }); } catch (e) {} }
+  return SECRET;
+}
+const sign = (exp) => crypto.createHmac('sha256', sessionSecret() + '|' + PASSWORD).update(String(exp)).digest('hex');
+const same = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
+function loggedIn(req) {
+  if (!PASSWORD) return true;
+  const m = /(?:^|;\s*)sg_session=(\d+)\.([a-f0-9]{64})/.exec(req.headers.cookie || '');
+  return !!m && Number(m[1]) > Date.now() && same(m[2], sign(m[1]));
+}
+const attempts = new Map(); // slows down password guessing: 8 tries per 10 minutes per address
+function tooMany(ip) { const now = Date.now(), a = (attempts.get(ip) || []).filter((t) => now - t < 600000); attempts.set(ip, a); return a.length >= 8; }
+const LOGIN_PAGE = (msg) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · Scene Grid</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f6f6f9;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17172b}
+form{background:#fff;border:1px solid #e3e3eb;border-radius:14px;padding:28px;width:min(360px,92vw)}h1{margin:0 0 4px;font-size:22px}p{margin:0 0 16px;color:#6c6d83}
+input{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #d4d4e0;border-radius:8px;margin-bottom:12px}button{width:100%;font:inherit;font-weight:600;padding:10px;border:0;border-radius:8px;background:#5a35d6;color:#fff;cursor:pointer}
+.err{color:#b3261e;margin-bottom:12px}</style></head><body><form method="post" action="/login"><h1>Scene Grid</h1><p>Enter the password to continue.</p>${msg ? `<div class="err">${msg}</div>` : ''}
+<input type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required><button>Sign in</button></form></body></html>`;
+const ACTIVE = new Set(['submitting', 'queued', 'processing', 'running']);
+// What may be uploaded, with the size limits from Sand.ai's prompt guide.
+const TYPES = {
+  'image/png': ['image', '.png', 30], 'image/jpeg': ['image', '.jpg', 30], 'image/webp': ['image', '.webp', 30],
+  'video/mp4': ['video', '.mp4', 200], 'video/quicktime': ['video', '.mov', 200],
+  'audio/mpeg': ['audio', '.mp3', 15], 'audio/mp3': ['audio', '.mp3', 15], 'audio/wav': ['audio', '.wav', 15], 'audio/x-wav': ['audio', '.wav', 15], 'audio/wave': ['audio', '.wav', 15],
+};
+
+// ---------- project state ----------
+let P, trash = null;
+function newScene(o = {}) {
+  return Object.assign({ id: uid('s_'), name: '', episode: 1, duration: 5, mode: 'auto', prompt: '', voiceover: '',
+    firstFrame: null, lastFrame: null, refs: [], notes: {}, exclude: [], asked: [], audio: true, enhance: 'default', seed: '', takes: [], chosen: null }, o);
+}
+function uniqueTag(base, selfId) {
+  let t = SH.slug(base) || 'subject', n = 1, out = t;
+  const taken = (x) => Object.keys(P.subjects).some((id) => id !== selfId && P.subjects[id].tag === x);
+  while (taken(out)) out = t.slice(0, 26) + '_' + (++n);
+  return out;
+}
+function loadProject() {
+  try { P = JSON.parse(fs.readFileSync(PFILE, 'utf8')); }
+  catch (e) {
+    let seed = { name: 'Untitled project', scenes: [] };
+    try { seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'project.json'), 'utf8')); } catch (e2) {}
+    P = { version: 2, name: seed.name, aspectRatio: seed.aspectRatio || '9:16', pricingMode: 'realtime', rates: { realtime: 0.08, batch: 0.05 }, scenes: [], media: {}, subjects: {}, batches: [] };
+    const byTag = {};
+    for (const s of seed.subjects || []) { const id = uid('u_'); byTag[s.tag] = id; P.subjects[id] = { tag: SH.slug(s.tag), name: s.name || s.tag, kind: s.kind || 'person', aliases: s.aliases || '', note: s.note || '', named: true, media: [] }; }
+    for (const sc of seed.scenes || []) {
+      const notes = {}; for (const t in sc.notes || {}) if (byTag[t]) notes[byTag[t]] = sc.notes[t];
+      const ex = (sc.exclude || []).map((t) => byTag[t]).filter(Boolean);
+      P.scenes.push(newScene(Object.assign({}, sc, { refs: (sc.refs || []).map((t) => byTag[t]).filter(Boolean), notes, exclude: ex, asked: ex.slice() })));
+    }
+    save();
+  }
+  if (!P.subjects) migrateV1();
+  P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
+  for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
+  P.ignoredNames = P.ignoredNames || [];
+  for (const u of Object.values(P.subjects)) { u.kind = u.kind || 'person'; u.aliases = u.aliases || ''; }
+  for (const s of P.scenes) { s.exclude = s.exclude || []; s.asked = s.asked || []; s.notes = s.notes || {}; s.enhance = s.enhance || 'default'; if (s.chosen === undefined) s.chosen = null; }
+}
+// Projects saved by the first versions kept one tag per image. Turn each into a subject.
+function migrateV1() {
+  const old = P.images || {}, toSubject = {};
+  P.media = {}; P.subjects = {};
+  for (const id in old) {
+    const im = old[id];
+    if (im.file) P.media[id] = { file: im.file, name: im.name || im.file, mime: im.mime, kind: 'image', duration: null, assetId: im.assetId || null };
+    const sid = uid('u_'); toSubject[id] = sid;
+    P.subjects[sid] = { tag: '', name: im.label || im.tag || 'subject', note: im.note || '', named: true, media: im.file ? [{ id, where: '' }] : [] };
+    P.subjects[sid].tag = uniqueTag(im.tag || im.name || 'subject', sid);
+  }
+  for (const s of P.scenes) s.refs = (s.refs || []).map((id) => toSubject[id]).filter(Boolean);
+  delete P.images; P.version = 2; save();
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const tmp = PFILE + '.tmp';
+    fs.writeFile(tmp, JSON.stringify(P, null, 1), (e) => { if (!e) fs.rename(tmp, PFILE, () => {}); });
+  }, 150);
+}
+const sceneById = (id) => P.scenes.find((s) => s.id === id);
+function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
+function mediaInUse(id) {
+  return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id);
+}
+function dropMedia(id) { const m = P.media[id]; if (!m) return; if (m.file) fs.unlink(path.join(UP, path.basename(m.file)), () => {}); delete P.media[id]; }
+
+// ---------- Sand.ai calls ----------
+async function sand(method, pathname, { json, form, headers } = {}) {
+  const h = Object.assign({ Authorization: 'Bearer ' + KEY }, headers || {});
+  let body;
+  if (json !== undefined) { h['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
+  if (form) body = form;
+  const r = await fetch(API + pathname, { method, headers: h, body });
+  const text = await r.text();
+  let data = null; try { data = JSON.parse(text); } catch (e) {}
+  if (!r.ok) {
+    const er = data && data.error ? data.error : null;
+    const msg = er ? [er.code, er.message].filter(Boolean).join(': ') : text.slice(0, 300);
+    const rid = r.headers.get('x-request-id');
+    throw new Error(`Sand.ai returned ${r.status}. ${msg}${rid ? ' (request ' + rid + ')' : ''}`);
+  }
+  return { status: r.status, text, data };
+}
+// IDs can be large integers, so read them from the raw text instead of the parsed number.
+const idFrom = (text) => { const m = text.match(/"id"\s*:\s*"?([^",}\s]+)"?/); if (!m) throw new Error('Sand.ai did not return an id.'); return m[1]; };
+
+const uploading = {};
+function ensureAsset(mediaId) {
+  const m = P.media[mediaId];
+  if (!m || !m.file) return Promise.reject(new Error('A reference file is missing. Upload it again.'));
+  if (m.assetId) return Promise.resolve(m.assetId);
+  if (uploading[mediaId]) return uploading[mediaId]; // one upload per file, even when rows start together
+  return (uploading[mediaId] = (async () => {
+    const file = path.join(UP, m.file);
+    const blob = fs.openAsBlob ? await fs.openAsBlob(file, { type: m.mime }) : new Blob([await fsp.readFile(file)], { type: m.mime });
+    const form = new FormData(); form.append('file', blob, m.name || m.file);
+    const r = await sand('POST', '/v1/assets', { form });
+    m.assetId = idFrom(r.text); save();
+    return m.assetId;
+  })().finally(() => { delete uploading[mediaId]; }));
+}
+const PART = { image: ['reference_image', 'image'], video: ['reference_video', 'video'], audio: ['reference_audio', 'audio'] };
+async function nativeBody(s, r) {
+  const parts = [{ type: 'text', text: r.prompt }];
+  for (const it of r.media) { const [type, key] = PART[it.kind]; parts.push({ type, [key]: { assetId: await ensureAsset(it.id) } }); }
+  const b = { model: MODEL, parts, duration: Number(s.duration), aspectRatio: P.aspectRatio };
+  if (s.audio === false) b.generateAudio = false;
+  if (s.enhance === 'on') b.enhancePrompt = true; else if (s.enhance === 'off') b.enhancePrompt = false;
+  if (s.seed !== '' && s.seed != null) b.seed = Number(s.seed);
+  return b;
+}
+async function arkBody(s, r) {
+  const content = [];
+  if (r.prompt.trim()) content.push({ type: 'text', text: r.prompt });
+  content.push({ type: 'image_url', image_url: { url: 'asset://' + await ensureAsset(s.firstFrame) }, role: 'first_frame' });
+  if (s.lastFrame && P.media[s.lastFrame]) content.push({ type: 'image_url', image_url: { url: 'asset://' + await ensureAsset(s.lastFrame) }, role: 'last_frame' });
+  const b = { model: MODEL, content, duration: Number(s.duration), ratio: P.aspectRatio, generate_audio: s.audio !== false };
+  if (s.enhance === 'on') b.enhance_prompt = true; else if (s.enhance === 'off') b.enhance_prompt = false;
+  if (s.seed !== '' && s.seed != null) b.seed = Number(s.seed);
+  return b;
+}
+const ARK = '/compatible/ark/api/v3/contents/generations/tasks';
+
+// A take remembers exactly what was sent and the settings behind it, so it can be compared and restored later.
+function makeTake(s, api, rate, r) {
+  const pic = (id) => { const m = P.media[id]; return m ? { file: m.file, kind: m.kind, name: m.name } : null; };
+  const t = { id: uid('t_'), api, mode: r.mode, status: 'submitting', createdAt: Date.now(), duration: Number(s.duration), aspectRatio: P.aspectRatio,
+    rate, cost: +(Number(s.duration) * rate).toFixed(4), remoteId: null, video: null, error: null, mock: MOCK, seedUsed: null,
+    sentPrompt: r.prompt,
+    sentMedia: r.mode === 'frames'
+      ? [['First frame', s.firstFrame], ['Last frame', s.lastFrame]].filter((x) => x[1] && P.media[x[1]]).map(([label, id]) => Object.assign({ label }, pic(id)))
+      : r.media.map((it) => Object.assign({ label: it.label, who: it.owners.map((o) => P.subjects[o.sid].name).join(', ') }, pic(it.id))),
+    source: JSON.parse(JSON.stringify({ prompt: s.prompt, refs: s.refs, notes: s.notes, exclude: s.exclude, duration: s.duration, mode: s.mode, audio: s.audio, enhance: s.enhance, seed: s.seed, firstFrame: s.firstFrame, lastFrame: s.lastFrame })) };
+  s.takes.push(t); save(); return t;
+}
+function fail(t, e) { t.status = 'failed'; t.error = String(e && e.message || e); save(); }
+
+function startRealtime(s) {
+  const r = SH.resolve(s, P), frames = r.mode === 'frames';
+  const t = makeTake(s, frames ? 'ark' : 'native', P.rates.realtime, r);
+  (async () => {
+    try {
+      if (MOCK) { t.remoteId = 'mock'; t.status = 'queued'; save(); setTimeout(() => { t.status = 'succeeded'; t.seedUsed = s.seed || '12345'; save(); }, 4000); return; }
+      // Creation is not idempotent, so it is sent once and never retried automatically.
+      const resp = frames ? await sand('POST', ARK, { json: await arkBody(s, r) }) : await sand('POST', '/v2/generations', { json: await nativeBody(s, r) });
+      t.remoteId = idFrom(resp.text); t.status = 'queued'; save();
+    } catch (e) { fail(t, e); }
+  })();
+  return t;
+}
+async function download(t, url, seed) {
+  if (seed != null) t.seedUsed = String(seed);
+  try {
+    const r = await fetch(url); // no API key on the download
+    if (!r.ok) throw new Error('download returned ' + r.status);
+    const file = t.id + '.mp4';
+    await fsp.writeFile(path.join(VID, file), Buffer.from(await r.arrayBuffer()));
+    t.video = file; t.status = 'succeeded'; t.error = null;
+  } catch (e) {
+    t.dlTries = (t.dlTries || 0) + 1; t.error = 'Video is ready but the download failed (' + e.message + '). Retrying.';
+    if (t.dlTries >= 6) { t.status = 'failed'; t.error = 'Video was generated but could not be downloaded: ' + e.message; }
+  }
+  save();
+}
+const seedIn = (text, key) => { const m = text.match(new RegExp('"' + key + '"\\s*:\\s*(\\d+)')); return m ? m[1] : null; };
+async function pollTake(t) {
+  if (t.mock || !t.remoteId) return;
+  try {
+    if (t.api === 'ark') {
+      const res = await sand('GET', ARK + '/' + encodeURIComponent(t.remoteId)), d = res.data || {};
+      if (d.status === 'succeeded') await download(t, d.content && d.content.video_url, seedIn(res.text, 'seed'));
+      else if (['failed', 'expired', 'cancelled'].includes(d.status)) fail(t, (d.error && (d.error.message || d.error.code)) || d.status);
+      else if (d.status) { t.status = d.status; save(); }
+    } else {
+      const res = await sand('GET', '/v2/generations/' + encodeURIComponent(t.remoteId)), d = res.data || {};
+      if (d.status === 'succeeded') await download(t, d.output && d.output.videoUrl, seedIn(res.text, 'seed'));
+      else if (['failed', 'canceled'].includes(d.status)) fail(t, (d.error && (d.error.message || d.error.code)) || d.status);
+      else if (d.status) { t.status = d.status; save(); }
+    }
+  } catch (e) { t.pollError = e.message; }
+}
+
+// ---------- batch ----------
+function startBatch(scenes) {
+  const rate = P.rates.batch, rs = scenes.map((s) => SH.resolve(s, P));
+  const takes = scenes.map((s, i) => makeTake(s, 'batch', rate, rs[i]));
+  const batch = { id: uid('b_'), remoteId: null, status: 'submitting', createdAt: Date.now(), takeIds: takes.map((t) => t.id), error: null, progress: null };
+  P.batches.push(batch); save();
+  (async () => {
+    try {
+      if (MOCK) { batch.remoteId = 'mock'; batch.status = 'running'; takes.forEach((t) => { t.status = 'queued'; });
+        setTimeout(() => { takes.forEach((t) => { t.status = 'succeeded'; }); batch.status = 'finished'; save(); }, 5000); save(); return; }
+      const lines = [];
+      for (let i = 0; i < scenes.length; i++) { const body = await nativeBody(scenes[i], rs[i]); body.resolution = '1080p'; lines.push(JSON.stringify({ custom_id: takes[i].id, body })); }
+      const form = new FormData();
+      form.append('file', new Blob([lines.join('\n') + '\n'], { type: 'application/jsonl' }), 'input.jsonl');
+      form.append('completionWindow', '72h');
+      const r = await sand('POST', '/v2/batches', { form, headers: { 'Idempotency-Key': batch.id } });
+      batch.remoteId = idFrom(r.text); batch.status = 'running';
+      takes.forEach((t) => { t.status = 'queued'; }); save();
+    } catch (e) { batch.status = 'failed'; batch.error = e.message; takes.forEach((t) => fail(t, e)); }
+  })();
+  return batch;
+}
+async function pollBatch(b) {
+  if (!b.remoteId || b.remoteId === 'mock') return;
+  try {
+    const d = (await sand('GET', '/v2/batches/' + encodeURIComponent(b.remoteId))).data || {};
+    b.progress = d.progress || null; b.pause = d.pause || null;
+    const res = await sand('GET', '/v2/batches/' + encodeURIComponent(b.remoteId) + '/result');
+    for (const line of res.text.split('\n')) {
+      if (!line.trim()) continue;
+      let o; try { o = JSON.parse(line); } catch (e) { continue; }
+      const f = findTake(o.custom_id); if (!f || !ACTIVE.has(f.t.status)) continue;
+      const tm = line.match(/"task_id"\s*:\s*"?(\d+)"?/); if (tm) f.t.remoteId = tm[1];
+      if (o.status === 'succeeded' && o.output && o.output.videoUrl) await download(f.t, o.output.videoUrl, o.output.seed);
+      else if (o.status === 'failed') fail(f.t, (o.error && (o.error.message || o.error.code)) || 'failed');
+    }
+    if (d.status === 'finished') {
+      b.status = 'finished'; b.finishReason = d.finishReason || null;
+      for (const id of b.takeIds) { const f = findTake(id); if (f && ACTIVE.has(f.t.status) && !f.t.dlTries) fail(f.t, 'The batch finished without a result for this scene.'); }
+    }
+    save();
+  } catch (e) { b.pollError = e.message; }
+}
+
+// ---------- background polling ----------
+let busyRT = false, busyB = false;
+setInterval(async () => {
+  if (busyRT) return; busyRT = true;
+  try { for (const s of P.scenes) for (const t of s.takes) if (t.api !== 'batch' && ACTIVE.has(t.status) && t.remoteId) { await pollTake(t); await new Promise((r) => setTimeout(r, 400)); } }
+  finally { busyRT = false; }
+}, +process.env.POLL_MS || 10000);
+setInterval(async () => {
+  if (busyB) return; busyB = true;
+  try { for (const b of P.batches) if (b.status === 'running') await pollBatch(b); } finally { busyB = false; }
+}, +process.env.BATCH_POLL_MS || 45000);
+
+// ---------- HTTP ----------
+function send(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
+function readJson(req, limit = 4 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('Request too large.')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (e) { reject(new Error('Bad JSON.')); } });
+    req.on('error', reject);
+  });
+}
+// Uploads arrive as the raw file and are streamed straight to disk, so a 200 MB video never sits in memory.
+function receiveFile(req, file, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const out = fs.createWriteStream(file); let n = 0, done = false;
+    const stop = (e) => { if (done) return; done = true; out.destroy(); fs.unlink(file, () => {}); reject(e); };
+    req.on('data', (c) => { n += c.length; if (n > maxBytes) { req.unpipe(out); req.resume(); stop(new Error('too big')); } });
+    req.on('error', stop); out.on('error', stop);
+    out.on('finish', () => { if (!done) { done = true; resolve(n); } });
+    req.pipe(out);
+  });
+}
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+function serveFile(req, res, file, noStore) {
+  fs.stat(file, (e, st) => {
+    if (e || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    const type = MIME[path.extname(file)] || 'application/octet-stream', extra = noStore ? { 'Cache-Control': 'no-store' } : {};
+    const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    if (range) {
+      const start = range[1] ? +range[1] : 0, end = range[2] ? Math.min(+range[2], st.size - 1) : st.size - 1;
+      if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+      res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, Object.assign({ 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes' }, extra));
+    fs.createReadStream(file).pipe(res);
+  });
+}
+const SCENE_FIELDS = ['name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'audio', 'enhance', 'seed', 'chosen'];
+function cleanScene(s) {
+  s.duration = Number(s.duration); s.episode = Math.max(1, Math.floor(Number(s.episode)) || 1);
+  s.refs = [...new Set((s.refs || []).filter((id) => P.subjects[id]))];
+  for (const k of ['exclude', 'asked']) s[k] = [...new Set((Array.isArray(s[k]) ? s[k] : []).filter((id) => P.subjects[id]))];
+  const notes = {}; for (const id in s.notes || {}) if (P.subjects[id] && String(s.notes[id]).trim()) notes[id] = String(s.notes[id]).slice(0, 500); s.notes = notes;
+  for (const k of ['firstFrame', 'lastFrame']) if (s[k] && !(P.media[s[k]] && P.media[s[k]].kind === 'image')) s[k] = null;
+  if (!['auto', 'text', 'frames', 'references'].includes(s.mode)) s.mode = 'auto';
+  if (!['default', 'on', 'off'].includes(s.enhance)) s.enhance = 'default';
+  if (s.chosen && !s.takes.some((t) => t.id === s.chosen)) s.chosen = null;
+}
+function needKey() { return !MOCK && !KEY ? 'No API key found. Put SAND_API_KEY in the .env file and restart the server.' : null; }
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const u = new URL(req.url, 'http://localhost'); const p = u.pathname, M = req.method;
+    // Only accept requests addressed to this machine, and block cross-site writes.
+    const host = (req.headers.host || '').split(':')[0].toLowerCase();
+    if (!ALLOWED_HOSTS.includes(host) && !(HOSTED && !process.env.RAILWAY_PUBLIC_DOMAIN && !process.env.ALLOWED_HOSTS)) { res.writeHead(403); return res.end('Forbidden'); }
+    if (M !== 'GET' && req.headers.origin && new URL(req.headers.origin).hostname.toLowerCase() !== host) { res.writeHead(403); return res.end('Forbidden'); }
+    if (HOSTED) { res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); }
+
+    // ----- sign in -----
+    if (PASSWORD) {
+      const https = (req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https', ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const html = (code, body, extra) => { res.writeHead(code, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, extra || {})); res.end(body); };
+      if (p === '/login' && M === 'GET') return loggedIn(req) ? (res.writeHead(302, { Location: '/' }), res.end()) : html(200, LOGIN_PAGE(''));
+      if (p === '/login' && M === 'POST') {
+        if (tooMany(ip)) { req.resume(); return html(429, LOGIN_PAGE('Too many tries. Wait ten minutes and try again.')); }
+        const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 4096) break; chunks.push(c); }
+        const given = new URLSearchParams(Buffer.concat(chunks).toString('utf8')).get('password') || '';
+        if (!same(given, PASSWORD)) { attempts.get(ip).push(Date.now()); return html(401, LOGIN_PAGE('That password is not right.')); }
+        const exp = Date.now() + SESSION_DAYS * 86400000;
+        res.writeHead(302, { Location: '/', 'Set-Cookie': `sg_session=${exp}.${sign(exp)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${https ? '; Secure' : ''}` }); return res.end();
+      }
+      if (p === '/logout') { res.writeHead(302, { Location: '/login', 'Set-Cookie': 'sg_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }); return res.end(); }
+      if (!loggedIn(req)) { if (p.startsWith('/api/') || p.startsWith('/files/')) { req.resume(); return send(res, 401, { error: 'Signed out. Reload the page and sign in again.' }); } res.writeHead(302, { Location: '/login' }); return res.end(); }
+    }
+
+    let m;
+    if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
+    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
+    if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
+    if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
+    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, canUndo: !!trash, refineEngine: process.env.ANTHROPIC_API_KEY ? 'ai' : 'builtin' } });
+
+    if (M === 'PATCH' && p === '/api/project') {
+      const b = await readJson(req);
+      if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
+      if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
+      if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
+      if (Array.isArray(b.ignoredNames)) P.ignoredNames = b.ignoredNames.filter((x) => typeof x === 'string').slice(0, 200);
+      if (b.rates) for (const k of ['realtime', 'batch']) { const v = Number(b.rates[k]); if (v >= 0 && v < 100) P.rates[k] = v; }
+      save(); return send(res, 200, { ok: true });
+    }
+
+    // ----- scenes -----
+    if (M === 'POST' && p === '/api/scenes') {
+      const b = await readJson(req); let s; const src = b.copyOf && sceneById(b.copyOf), after = b.after && sceneById(b.after);
+      if (src) { s = newScene(JSON.parse(JSON.stringify(src))); s.id = uid('s_'); s.takes = []; s.chosen = null; s.name = src.name + ' copy'; P.scenes.splice(P.scenes.indexOf(src) + 1, 0, s); }
+      else { const prev = after || P.scenes[P.scenes.length - 1]; s = newScene({ episode: prev ? prev.episode : 1 }); P.scenes.splice(after ? P.scenes.indexOf(after) + 1 : P.scenes.length, 0, s); }
+      save(); return send(res, 200, { scene: s });
+    }
+    if (M === 'POST' && p === '/api/scenes/bulk') { // the same change to several scenes at once
+      const b = await readJson(req); const set = b.set || {}; let n = 0;
+      for (const id of b.ids || []) { const s = sceneById(id); if (!s) continue; for (const k of ['episode', 'duration', 'audio', 'enhance', 'mode']) if (k in set) s[k] = set[k]; cleanScene(s); n++; }
+      save(); return send(res, 200, { changed: n });
+    }
+    if (M === 'POST' && p === '/api/undo-delete') {
+      if (!trash) return send(res, 400, { error: 'Nothing to undo.' });
+      P.scenes.splice(Math.min(trash.index, P.scenes.length), 0, trash.scene); const s = trash.scene; trash = null; cleanScene(s); save();
+      return send(res, 200, { scene: s });
+    }
+    if ((m = p.match(/^\/api\/scenes\/([\w]+)$/))) {
+      const s = sceneById(m[1]); if (!s) return send(res, 404, { error: 'Scene not found.' });
+      if (M === 'PATCH') { const b = await readJson(req); for (const k of SCENE_FIELDS) if (k in b) s[k] = b[k]; cleanScene(s); save(); return send(res, 200, { ok: true }); }
+      if (M === 'DELETE') {
+        if (s.takes.some((t) => ACTIVE.has(t.status))) return send(res, 400, { error: 'This scene has a take still running.' });
+        trash = { scene: s, index: P.scenes.indexOf(s) }; P.scenes.splice(trash.index, 1); save(); return send(res, 200, { ok: true });
+      }
+    }
+    if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/move$/))) {
+      const s = sceneById(m[1]); const b = await readJson(req); if (!s) return send(res, 404, { error: 'Scene not found.' });
+      const i = P.scenes.indexOf(s), j = i + (b.dir < 0 ? -1 : 1);
+      if (j >= 0 && j < P.scenes.length) { P.scenes.splice(i, 1); P.scenes.splice(j, 0, s); save(); }
+      return send(res, 200, { ok: true });
+    }
+
+    // ----- media and subjects -----
+    if (M === 'POST' && p === '/api/media') { // raw file body; ?name= &subject=<id> | &newSubject=1 &where= &duration=
+      const type = TYPES[(req.headers['content-type'] || '').split(';')[0].trim()];
+      if (!type) { req.resume(); return send(res, 400, { error: 'Use PNG, JPEG or WebP images, MP4 or MOV video, or WAV or MP3 audio.' }); }
+      const [kind, ext, maxMb] = type, q = u.searchParams, sid = q.get('subject');
+      if (sid && !P.subjects[sid]) { req.resume(); return send(res, 404, { error: 'Subject not found.' }); }
+      const id = uid('m_'), file = id + ext; let bytes;
+      try { bytes = await receiveFile(req, path.join(UP, file), maxMb * 1024 * 1024); }
+      catch (e) { return send(res, 400, { error: kind === 'image' ? 'Images must be under 30 MB.' : kind === 'video' ? 'Videos can be up to 200 MB.' : 'Audio clips can be up to 15 MB.' }); }
+      const name = String(q.get('name') || file).slice(0, 160), dur = Number(q.get('duration'));
+      P.media[id] = { file, name, mime: (req.headers['content-type'] || '').split(';')[0].trim(), kind, bytes, duration: isFinite(dur) && dur > 0 ? Math.round(dur * 10) / 10 : null, assetId: null };
+      let subjectId = null;
+      if (sid) { P.subjects[sid].media.push({ id, where: String(q.get('where') || '').slice(0, 80) }); subjectId = sid; }
+      else if (q.get('newSubject')) { // a new subject that still needs a name before it can be used
+        subjectId = uid('u_'); P.subjects[subjectId] = { tag: '', name: '', kind: kind === 'video' ? 'camera' : kind === 'audio' ? 'sound' : 'person', aliases: '', note: '', named: false, media: [{ id, where: '' }] };
+        P.subjects[subjectId].tag = uniqueTag(name, subjectId);
+      }
+      save(); return send(res, 200, { id, media: P.media[id], subjectId, subject: subjectId ? P.subjects[subjectId] : null });
+    }
+    if (M === 'DELETE' && (m = p.match(/^\/api\/media\/([\w]+)$/))) {
+      if (!P.media[m[1]]) return send(res, 404, { error: 'File not found.' });
+      for (const s of Object.values(P.subjects)) s.media = s.media.filter((x) => x.id !== m[1]);
+      for (const s of P.scenes) { if (s.firstFrame === m[1]) s.firstFrame = null; if (s.lastFrame === m[1]) s.lastFrame = null; }
+      dropMedia(m[1]); save(); return send(res, 200, { ok: true });
+    }
+    if (M === 'POST' && p === '/api/subjects') {
+      const b = await readJson(req), id = uid('u_'), name = String(b.name || '').trim().slice(0, 80);
+      const kind = SH.KINDS[b.kind] ? b.kind : 'person';
+      P.subjects[id] = { tag: '', name, kind, aliases: '', note: String(b.note || (name ? SH.KINDS[kind][1] : '')).slice(0, 400), named: !!name, media: [] };
+      P.subjects[id].tag = uniqueTag(b.tag || name || 'subject', id);
+      save(); return send(res, 200, { id, subject: P.subjects[id] });
+    }
+    if ((m = p.match(/^\/api\/subjects\/([\w]+)$/))) {
+      const s = P.subjects[m[1]]; if (!s) return send(res, 404, { error: 'Subject not found.' });
+      if (M === 'PATCH') {
+        const b = await readJson(req); let newTag = null;
+        if (typeof b.tag === 'string') {
+          newTag = SH.slug(b.tag); if (!newTag) return send(res, 400, { error: 'A tag needs letters or numbers.' });
+          if (Object.values(P.subjects).some((x) => x !== s && x.tag === newTag)) return send(res, 400, { error: `@${newTag} is already used by another subject.` });
+        }
+        if (typeof b.name === 'string') {
+          const name = b.name.trim().slice(0, 80); if (!name) return send(res, 400, { error: 'A subject needs a name.' });
+          // The first time a subject is named, its tag follows the name unless a tag was typed too.
+          if (!s.named && newTag === null) newTag = uniqueTag(name, m[1]);
+          // Prompts already written with the old name keep working: it becomes another name for the subject.
+          if (s.named && s.name && s.name.toLowerCase() !== name.toLowerCase()) s.aliases = [s.aliases, s.name].filter(Boolean).join(', ').slice(0, 200);
+          s.name = name; s.named = true;
+          if (!s.note) s.note = SH.KINDS[s.kind][1]; // a sensible default, so naming is all a new reference needs
+        }
+        if (typeof b.kind === 'string' && SH.KINDS[b.kind]) { if (!s.note || s.note === SH.KINDS[s.kind][1]) s.note = s.named ? SH.KINDS[b.kind][1] : ''; s.kind = b.kind; }
+        if (typeof b.aliases === 'string') s.aliases = b.aliases.slice(0, 200);
+        if (typeof b.note === 'string') s.note = b.note.slice(0, 400);
+        if (newTag && newTag !== s.tag) {
+          const re = new RegExp('(^|[^A-Za-z0-9_@.])@' + s.tag + '(?![A-Za-z0-9_])', 'gi'); // keep prompts pointing at the renamed tag
+          for (const sc of P.scenes) if (sc.prompt) sc.prompt = sc.prompt.replace(re, '$1@' + newTag);
+          s.tag = newTag;
+        }
+        if (Array.isArray(b.media)) { // reorder, relabel, remove, or share a file that is already in the library
+          const seen = new Set();
+          s.media = b.media.filter((x) => x && P.media[x.id] && !seen.has(x.id) && seen.add(x.id)).map((x) => ({ id: x.id, where: String(x.where || '').slice(0, 80) }));
+          for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id);
+        }
+        save(); return send(res, 200, { subject: s });
+      }
+      if (M === 'DELETE') {
+        delete P.subjects[m[1]];
+        for (const sc of P.scenes) { for (const k of ['refs', 'exclude', 'asked']) sc[k] = (sc[k] || []).filter((x) => x !== m[1]); if (sc.notes) delete sc.notes[m[1]]; }
+        for (const x of s.media) if (!mediaInUse(x.id)) dropMedia(x.id);
+        save(); return send(res, 200, { ok: true });
+      }
+    }
+
+    if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/refine$/))) { // returns a suggestion; nothing is changed until the page accepts it
+      const s = sceneById(m[1]); if (!s) return send(res, 404, { error: 'Scene not found.' });
+      try { return send(res, 200, await refine(s, P)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/new-project') { // keeps the old project as a dated file in the data folder
+      const b = await readJson(req);
+      if (P.scenes.some((s) => s.takes.some((t) => ACTIVE.has(t.status)))) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
+      clearTimeout(saveTimer); fs.writeFileSync(path.join(DATA, `project-archived-${Date.now()}.json`), JSON.stringify(P, null, 1));
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [] };
+      trash = null; save(); return send(res, 200, { ok: true });
+    }
+
+    // ----- generating -----
+    if (M === 'POST' && p === '/api/generate') { // every spend goes through here, after the page's pre-flight check
+      const b = await readJson(req); const scenes = (b.sceneIds || []).map(sceneById).filter(Boolean);
+      if (!scenes.length) return send(res, 400, { error: 'No scenes selected.' });
+      const k = needKey(); if (k) return send(res, 400, { error: k });
+      for (const s of scenes) { const e = SH.resolve(s, P).errors[0]; if (e) return send(res, 400, { error: `"${s.name || 'Untitled scene'}": ${e}` }); }
+      const batchable = P.pricingMode === 'batch' ? scenes.filter((s) => SH.modeOf(s, P) !== 'frames') : [];
+      const realtime = scenes.filter((s) => !batchable.includes(s));
+      if (batchable.length) startBatch(batchable);
+      for (const s of realtime) startRealtime(s);
+      return send(res, 200, { started: scenes.length, batch: batchable.length, realtime: realtime.length });
+    }
+    if ((m = p.match(/^\/api\/takes\/([\w]+)(\/restore)?$/))) {
+      const f = findTake(m[1]); if (!f) return send(res, 404, { error: 'Take not found.' });
+      if (M === 'POST' && m[2]) { // put the scene back to what produced this take
+        if (!f.t.source) return send(res, 400, { error: 'This take was made before settings were recorded.' });
+        const src = JSON.parse(JSON.stringify(f.t.source)); if (b_useSeed(u) && f.t.seedUsed) src.seed = f.t.seedUsed;
+        Object.assign(f.s, src); cleanScene(f.s); save(); return send(res, 200, { scene: f.s });
+      }
+      if (M === 'DELETE' && !m[2]) {
+        if (ACTIVE.has(f.t.status)) return send(res, 400, { error: 'This take is still running.' });
+        f.s.takes.splice(f.s.takes.indexOf(f.t), 1); if (f.s.chosen === f.t.id) f.s.chosen = null;
+        if (f.t.video) fs.unlink(path.join(VID, path.basename(f.t.video)), () => {});
+        save(); return send(res, 200, { ok: true });
+      }
+    }
+    res.writeHead(404); res.end('Not found');
+  } catch (e) { try { send(res, 500, { error: e.message }); } catch (e2) {} }
+});
+function b_useSeed(u) { return u.searchParams.get('seed') === '1'; }
+
+loadProject();
+server.listen(PORT, HOST, () => {
+  console.log(HOSTED ? `Scene Grid is listening on port ${PORT}. Sign-in is required.` : `Scene Grid is running at http://localhost:${PORT}${PASSWORD ? ' (sign-in required)' : ''}`);
+  console.log(MOCK ? 'Test mode: no calls are made to Sand.ai.' : KEY ? `Using model ${MODEL} at ${API}` : 'No SAND_API_KEY found. Add it to .env to generate.');
+});

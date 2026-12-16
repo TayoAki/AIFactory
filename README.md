@@ -1,0 +1,77 @@
+# Scene Grid
+
+Make consistent video scenes with Sand.ai's MAGI-2. Add your characters once, describe each scene in plain words, see the price, and generate.
+
+## Start it
+
+You need Node.js 18 or newer (https://nodejs.org). There is nothing to install.
+
+1. Copy `.env.example` to `.env` and paste your Sand.ai key after `SAND_API_KEY=`.
+2. In this folder, run `node server.js`.
+3. Open http://localhost:4173.
+
+To try it without spending anything, set `SAND_MOCK=1` in `.env`.
+
+## How it works
+
+**1. Add your characters.** Drop photos onto the panel on the right and type a name for each. That is all a character needs. Places, props, a look, a camera move (video) or a sound (audio) work the same way; pick which it is under the name. Drop another photo on a card to add a second angle.
+
+**2. Describe a scene.** Type what happens in the middle box, using the names you gave. Names are recognized as you type: they are tinted in the text and appear under the box as "In this scene". You do not need any special symbols. Click × on someone to leave them out of a scene.
+
+**3. Refine (optional).** "Refine prompt" reshapes your description into timed shots that fit the clip, with sound and continuity sections, and shows it next to your version. Nothing changes unless you choose it.
+
+**4. Generate.** The button shows the price. A confirmation shows the cost and anything worth knowing before you pay. Results appear as a sheet of takes: click "Use this one" on the take you like, or "Change and retry" to go back to what made a take and adjust it.
+
+"Watch episode" plays your chosen takes in order.
+
+## What the app does for you
+
+- **Writes the reference notes.** When a scene is sent, each photo is numbered in the order its character first appears and gets a line like `@Image1: NeNe. Keep the face, hair and build.`, the form Sand.ai's prompt guide recommends. "See exactly what is sent" shows the final text and files.
+- **Keeps the length and the prompt in step.** If the prompt has timed shots, the clip length follows them as you type.
+- **Asks when something is unclear.** If you write a short name that could mean two characters, or a name it does not know, it asks once.
+- **Reminds without nagging.** A character with no photo is described in words only; the scene shows an "Add a photo" button rather than a warning.
+- **Never spends without a yes.** Every generation goes through the confirmation, and a request is sent once and never retried automatically.
+
+## Refine: two engines
+
+- **Built-in (no setup).** Arranges your sentences into timed shots and adds the standard sections. It reorganizes; it does not rewrite.
+- **AI rewrite (optional).** Put an Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and restart. Refine then asks an AI model to write a full prompt in the guide's structure, using only what you described and your characters' exact names. Each use costs a small amount on that account. Read the result before accepting it.
+
+## Advanced
+
+The "Advanced" button reveals the rest:
+
+- Per scene, under "More for this scene": episode, input type, sound, Sand.ai's own prompt rewriting (turn it off to send a timed prompt exactly as written), seed, outlines, a note per character for this scene only (such as an outfit), start and end pictures, and voice-over notes for your edit.
+- In the scene list: tick several scenes to change or generate them together; duplicate and reorder.
+- At the top: clip shape, batch pricing ($0.05 per second, slower, no guaranteed finish time) and editable prices, and "New project".
+- On takes: what was sent, compared line by line with the take before; download; remove; seed.
+- "Edit details" on the right: other names a character goes by, what to keep, a label for each view, and sharing one picture between two people ("on the left", "on the right").
+
+Limits, from Sand.ai's guide: clips are 4 to 30 seconds; photos are PNG, JPEG or WebP under 30 MB and 16 megapixels; video references are MP4 or MOV, audio WAV or MP3, each 2 to 30 seconds; a scene can carry 10 photos, 5 videos and 5 audio clips. A scene with a start picture cannot also send character photos.
+
+## Costs
+
+Prices default to Sand.ai's published $0.08 per second. The top bar shows the total length, the cost to generate everything once, and what finished takes have cost. These are estimates; your Sand.ai console is the record of charges.
+
+## Putting it online (Railway or similar)
+
+The app can run on a host so you can use it from anywhere. Online, it always requires a password:
+
+- Set `APP_PASSWORD` (8 characters or more). The server refuses to start online without it, because anyone who reaches the app can spend money with your Sand.ai key.
+- Set `SAND_API_KEY`, and `ANTHROPIC_API_KEY` if you use the AI rewrite, in the host's Variables. Never put keys in the code or the repository.
+- Set `DATA_DIR` to a persistent volume (for example `/data`), or your project, uploads and videos are lost on every redeploy.
+- On Railway the public address is allowed automatically. On other hosts set `ALLOWED_HOSTS` to your domain.
+
+Sign-in lasts 14 days, the cookie is HTTP-only, and repeated wrong passwords are slowed down. There is one shared password, not separate accounts. "Sign out" is at the top of the page.
+
+## Where things are kept
+
+- `data/project.json`: your project. "New project" keeps the old one as a dated file beside it.
+- `data/uploads/`: your photos and clips. Each is uploaded to Sand.ai once, the first time a scene uses it.
+- `data/videos/`: finished takes, saved as soon as they are ready.
+
+Your keys stay in `.env` (or the host's Variables) and are never sent to the browser. On your own computer the server only listens locally and needs no password. A project from an earlier version is converted automatically.
+
+## Not yet tested against the live services
+
+The Sand.ai requests follow its documentation as of December 2026 and were tested against a stand-in server, as was the AI rewrite. Generate one short scene first. The least certain parts are uploading video and audio references, the seed reported on a finished take, and the default AI model name (`REFINE_MODEL` in `.env` changes it).

@@ -1,0 +1,660 @@
+'use strict';
+/* Scene Grid page. Scenes on the left, one scene in the middle, characters and references on the right.
+   The default screen shows only what most scenes need. "Advanced" reveals the rest. */
+let S = null, sel = null;
+const checked = new Set();
+const $ = (q, el) => (el || document).querySelector(q), $$ = (q, el) => [...(el || document).querySelectorAll(q)];
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => '$' + (Math.round(n * 100) / 100).toFixed(2);
+const ACTIVE = ['submitting', 'queued', 'processing', 'running'];
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
+  if (!r.ok) throw new Error(d.error || ('Request failed: ' + r.status));
+  return d;
+}
+const scene = (id) => S.project.scenes.find((s) => s.id === id);
+const cur = () => scene(sel);
+const subj = (id) => S.project.subjects[id];
+const med = (id) => S.project.media[id];
+const R = (s) => SH.resolve(s, S.project);
+const adv = () => document.body.classList.contains('adv');
+function plan(s) { // which API and price this scene will use
+  const p = S.project, m = SH.modeOf(s, p);
+  if (p.pricingMode === 'batch' && m !== 'frames') return { api: 'batch', rate: p.rates.batch, mode: m };
+  return { api: 'real-time', rate: p.rates.realtime, mode: m };
+}
+const costOf = (s) => (Number(s.duration) || 0) * plan(s).rate;
+function issuesOf(s) {
+  const r = R(s), w = r.warnings.slice();
+  if (S.project.pricingMode === 'batch' && r.mode === 'frames') w.push('A scene with a first frame cannot use the batch price, so this one uses the real-time price.');
+  return { r, errors: r.errors, warnings: w, tips: r.tips };
+}
+function mthumb(m) {
+  if (!m || !m.file) return '<span class="mthumb">+</span>';
+  if (m.kind === 'image') return `<span class="mthumb"><img src="/files/uploads/${esc(m.file)}" alt=""></span>`;
+  return `<span class="mthumb" title="${esc(m.name)}">${m.kind === 'video' ? '▶' : '♪'}</span>`;
+}
+const subjMedia = (sid) => SH.subjectMedia(S.project, sid);
+const firstMedia = (sid) => { const m = subjMedia(sid)[0]; return m && med(m.id); };
+
+// ---------- messages ----------
+function showError(e) { const n = $('#notice'); n.textContent = e.message || String(e); n.hidden = false; clearTimeout(showError.t); showError.t = setTimeout(setNotice, 9000); }
+function setNotice() {
+  const n = $('#notice'), c = S.config;
+  $('#logout').hidden = !c.login;
+  if (c.mock) { n.textContent = 'Test mode is on. Nothing is sent to Sand.ai and no video is produced.'; n.hidden = false; }
+  else if (!c.hasKey) { n.textContent = c.hosted ? 'No Sand.ai key found yet. Add SAND_API_KEY in your host\'s Variables and redeploy. You can set everything up in the meantime.' : 'No Sand.ai key found yet. Put SAND_API_KEY in the .env file next to server.js and restart. You can set everything up in the meantime.'; n.hidden = false; }
+  else n.hidden = true;
+}
+function toast(text, actionLabel, action, ms) {
+  const t = $('#toast'); t.innerHTML = `<span>${esc(text)}</span>${actionLabel ? `<button>${esc(actionLabel)}</button>` : ''}`; t.hidden = false;
+  if (actionLabel) $('button', t).onclick = () => { t.hidden = true; action(); };
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms || 6000);
+}
+function ask(html, okLabel, wide, cancelLabel) {
+  return new Promise((resolve) => {
+    const d = $('#dlg'); d.className = wide ? 'wide' : '';
+    $('#dlg-in').innerHTML = html + `<div class="acts"><button class="btn" data-x="0">${esc(cancelLabel || (okLabel ? 'Cancel' : 'Close'))}</button>${okLabel ? `<button class="btn primary" data-x="1">${esc(okLabel)}</button>` : ''}</div>`;
+    d.onclick = (e) => { const x = e.target.dataset && e.target.dataset.x; if (x !== undefined) { d.close(); resolve(x === '1'); } };
+    d.oncancel = () => resolve(false); d.onchange = null;
+    d.showModal();
+  });
+}
+
+// ---------- saving ----------
+const timers = {};
+const pick = (s) => ({ name: s.name, episode: s.episode, duration: s.duration, mode: s.mode, prompt: s.prompt, voiceover: s.voiceover, firstFrame: s.firstFrame, lastFrame: s.lastFrame, refs: s.refs, notes: s.notes, exclude: s.exclude, asked: s.asked, audio: s.audio, enhance: s.enhance, seed: s.seed, chosen: s.chosen });
+function patchScene(s, fields) {
+  // The clip length follows the prompt's timeline, so the two cannot drift apart while you write.
+  if (fields && 'prompt' in fields) {
+    const before = SH.timeline(s.prompt, s.duration).end, after = SH.timeline(fields.prompt, s.duration).end;
+    if (after != null && after !== before && Number.isInteger(after) && after >= 4 && after <= 30 && after !== Number(s.duration)) {
+      fields.duration = after; toast(`Length set to ${after} s to match the timed shots in the prompt.`);
+      const a = $('#editor [data-f=duration]'); if (a && s.id === sel) a.value = after;
+    }
+  }
+  Object.assign(s, fields);
+  clearTimeout(timers[s.id]);
+  timers[s.id] = setTimeout(() => { delete timers[s.id]; api('PATCH', '/api/scenes/' + s.id, pick(s)).catch(showError); }, 350);
+  updateRow(s); if (s.id === sel) edDerived(); totals();
+}
+async function flush() {
+  const ids = Object.keys(timers);
+  await Promise.all(ids.map((id) => { clearTimeout(timers[id]); delete timers[id]; const s = scene(id); return s ? api('PATCH', '/api/scenes/' + id, pick(s)) : null; }));
+}
+
+// ---------- totals and the getting-started strip ----------
+function totals() {
+  const p = S.project; let secs = 0, est = 0, spent = 0, ready = 0; const eps = {};
+  for (const s of p.scenes) {
+    const d = Number(s.duration) || 0, c = costOf(s); secs += d; est += c;
+    eps[s.episode] = eps[s.episode] || { secs: 0, cost: 0 }; eps[s.episode].secs += d; eps[s.episode].cost += c;
+    if (s.chosen) ready++;
+    for (const t of s.takes) if (t.status === 'succeeded' && !t.mock) spent += t.cost;
+  }
+  $('#st-secs').textContent = secs >= 60 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : `${secs} s`;
+  $('#st-est').textContent = money(est); $('#st-spent').textContent = money(spent); $('#st-ready').textContent = `${ready} / ${p.scenes.length}`;
+  const keys = Object.keys(eps).sort((a, b) => a - b);
+  $('#st-eps').textContent = keys.length > 1 || adv() ? keys.map((e) => `Episode ${e}: ${eps[e].secs} s, ${money(eps[e].cost)}`).join(' · ') : '';
+  $$('#pmode button').forEach((b) => b.classList.toggle('on', b.dataset.m === p.pricingMode));
+  renderGuide();
+}
+function renderGuide() {
+  const g = $('#guide'), p = S.project; if (store.get('guideDone') === '1') { g.hidden = true; return; }
+  const subs = Object.values(p.subjects), withFile = subs.filter((u) => u.named && u.media.length).length;
+  const s1 = subs.length > 0 && withFile === subs.length, s2 = p.scenes.some((s) => String(s.prompt || '').trim()), s3 = p.scenes.some((s) => s.takes.length);
+  if (s1 && s2 && s3) { store.set('guideDone', '1'); g.hidden = true; return; }
+  const now = !s1 ? 1 : !s2 ? 2 : 3;
+  const step = (n, done, title, sub) => `<div class="step ${done ? 'done' : n === now ? 'now' : ''}"><span class="num">${done ? '✓' : n}</span><span><b>${title}</b><small>${sub}</small></span></div>`;
+  g.hidden = false;
+  g.innerHTML = step(1, s1, 'Add your characters', subs.length ? `${withFile} of ${subs.length} have a photo. Drop photos on the right.` : 'Drop a photo on the right and type a name.')
+    + step(2, s2, 'Describe a scene', 'Type what happens. Names you added are recognized as you type.')
+    + step(3, s3, 'Check the cost and generate', 'The price is on the button. Nothing is sent until you confirm.')
+    + '<button class="btn small" id="guide-x" title="Hide these steps">Hide</button>';
+  $('#guide-x').onclick = () => { store.set('guideDone', '1'); g.hidden = true; };
+}
+
+// ---------- scene list ----------
+function statusHtml(s) {
+  const { errors, warnings } = issuesOf(s);
+  const running = s.takes.some((t) => ACTIVE.includes(t.status)), done = s.takes.filter((t) => t.status === 'succeeded').length;
+  if (running) return '<span class="dot run" title="Generating"></span>';
+  if (errors.length) return `<span class="dot bad" title="${esc(errors.join('\n'))}"></span>`;
+  if (s.chosen) return '<span class="dot ok" title="Done: a take is chosen"></span>';
+  if (done) return `<span class="dot pick" title="${plural(done, 'take')} ready. Pick the one to use."></span>`;
+  if (s.takes.some((t) => t.status === 'failed')) return '<span class="dot bad" title="The last take failed"></span>';
+  if (warnings.length) return `<span class="dot warn" title="${esc(warnings.join('\n'))}"></span>`;
+  return '<span class="dot" title="Not generated yet"></span>';
+}
+function renderList() {
+  let html = '', ep = null; const many = new Set(S.project.scenes.map((s) => s.episode)).size > 1;
+  S.project.scenes.forEach((s, i) => {
+    if (many && s.episode !== ep) { ep = s.episode; html += `<tr class="ep"><td colspan="6">Episode ${esc(ep)}</td></tr>`; }
+    html += `<tr class="row ${s.id === sel ? 'sel' : ''}" data-id="${s.id}"><td class="advonly"><input type="checkbox" class="ck" ${checked.has(s.id) ? 'checked' : ''}></td><td class="n">${i + 1}</td>
+      <td><input class="nm" data-f="name" value="${esc(s.name)}" placeholder="Untitled scene"></td>
+      <td class="advonly"><input class="sec" type="number" min="4" max="30" step="1" data-f="duration" value="${esc(s.duration)}"></td>
+      <td class="c-cost"></td><td class="c-st"></td></tr>`;
+  });
+  $('#rows').innerHTML = html || '<tr><td class="ed-empty">No scenes yet.</td></tr>';
+  S.project.scenes.forEach(updateRow); renderBulk();
+}
+function updateRow(s) {
+  const tr = $(`#rows tr[data-id="${s.id}"]`); if (!tr) return;
+  $('.c-cost', tr).textContent = `${Number(s.duration) || 0} s · ${money(costOf(s))}`; $('.c-st', tr).innerHTML = statusHtml(s);
+  const nm = $('.nm', tr), sec = $('.sec', tr);
+  if (document.activeElement !== nm) nm.value = s.name; if (document.activeElement !== sec) sec.value = s.duration;
+}
+function select(id, focusPrompt) {
+  if (sel !== id) { sel = id; $$('#rows tr.row').forEach((tr) => tr.classList.toggle('sel', tr.dataset.id === id)); renderEditor(); const tr = $(`#rows tr[data-id="${id}"]`); if (tr) tr.scrollIntoView({ block: 'nearest' }); }
+  if (focusPrompt && $('#prompt')) $('#prompt').focus();
+}
+function renderBulk() {
+  const b = $('#bulk'); if (!checked.size || !adv()) { b.hidden = true; return; }
+  b.hidden = false;
+  b.innerHTML = `<b>${plural(checked.size, 'scene')}:</b> seconds <input type="number" min="4" max="30" id="bk-sec"> episode <input type="number" min="1" id="bk-ep">
+    rewrite <select id="bk-enh"><option value="">–</option><option value="default">default</option><option value="on">on</option><option value="off">off</option></select>
+    audio <select id="bk-aud"><option value="">–</option><option value="1">on</option><option value="0">off</option></select>
+    <button class="btn small" id="bk-apply">Apply</button><button class="btn small primary" id="bk-gen">Generate these…</button><button class="btn small" id="bk-clear">Clear</button>`;
+}
+$('#bulk').addEventListener('click', async (e) => {
+  try {
+    if (e.target.id === 'bk-clear') { checked.clear(); renderList(); }
+    else if (e.target.id === 'bk-gen') preflight([...checked], true);
+    else if (e.target.id === 'bk-apply') {
+      const set = {}, sec = $('#bk-sec').value, ep = $('#bk-ep').value, enh = $('#bk-enh').value, aud = $('#bk-aud').value;
+      if (sec !== '') set.duration = Number(sec); if (ep !== '') set.episode = Number(ep); if (enh) set.enhance = enh; if (aud) set.audio = aud === '1';
+      if (!Object.keys(set).length) return;
+      await flush(); await api('POST', '/api/scenes/bulk', { ids: [...checked], set }); await sync(); toast(`Changed ${plural(checked.size, 'scene')}.`);
+    }
+  } catch (err) { showError(err); }
+});
+$('#rows').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr.row'); if (!tr) return;
+  if (e.target.classList.contains('ck')) { e.target.checked ? checked.add(tr.dataset.id) : checked.delete(tr.dataset.id); renderBulk(); return; }
+  select(tr.dataset.id);
+});
+$('#rows').addEventListener('focusin', (e) => { const tr = e.target.closest('tr.row'); if (tr && !e.target.classList.contains('ck')) select(tr.dataset.id); });
+$('#rows').addEventListener('input', (e) => {
+  const f = e.target.dataset.f, tr = e.target.closest('tr.row'); if (!f || !tr) return; const s = scene(tr.dataset.id);
+  patchScene(s, { [f]: f === 'duration' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value });
+  if (s.id === sel) { const h = f === 'name' ? $('#editor input.title') : $('#editor [data-f=duration]'); if (h) h.value = e.target.value; }
+});
+$('#listwrap').addEventListener('keydown', (e) => {
+  if (e.target.matches('input[type=number]')) return;
+  if (e.target.matches('input.nm') && !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return;
+  const i = S.project.scenes.findIndex((s) => s.id === sel);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); const n = S.project.scenes[i + (e.key === 'ArrowDown' ? 1 : -1)]; if (!n) return;
+    const wasName = e.target.matches('input.nm'); select(n.id); if (wasName) $(`#rows tr[data-id="${n.id}"] .nm`).focus();
+  } else if (e.key === 'Enter') { e.preventDefault(); if ($('#prompt')) $('#prompt').focus(); }
+});
+$('#add').onclick = async () => { try { await flush(); const r = await api('POST', '/api/scenes', { after: sel }); await sync(); select(r.scene.id, true); } catch (e) { showError(e); } };
+$('#dup').onclick = async () => { if (!sel) return; try { await flush(); const r = await api('POST', '/api/scenes', { copyOf: sel }); await sync(); select(r.scene.id); } catch (e) { showError(e); } };
+for (const [id, dir] of [['up', -1], ['down', 1]]) $('#' + id).onclick = async () => { if (!sel) return; try { await flush(); await api('POST', `/api/scenes/${sel}/move`, { dir }); await sync(); } catch (e) { showError(e); } };
+$('#del').onclick = async () => {
+  const s = cur(); if (!s) return;
+  try {
+    await flush(); const i = S.project.scenes.indexOf(s); await api('DELETE', '/api/scenes/' + s.id); checked.delete(s.id);
+    sel = (S.project.scenes[i + 1] || S.project.scenes[i - 1] || {}).id || null; await sync();
+    toast(`Deleted "${s.name || 'Untitled scene'}".`, 'Undo', async () => { try { const r = await api('POST', '/api/undo-delete'); await sync(); select(r.scene.id); } catch (e) { showError(e); } }, 12000);
+  } catch (e) { showError(e); }
+};
+
+// ---------- scene editor ----------
+const TEMPLATES = {
+  basic: () => `[Subject]\n‹Who or what is on screen, and the features that matter.›\n\n[Setting]\n‹Location, time, weather and layout.›\n\n[Action and change]\n‹The starting situation, the action, and its outcome.›\n\n[Visual direction]\n‹Style, light, color and mood.›\n\n[Camera and pace]\n‹How it is filmed: one sentence, or leave it to the model.›\n\n[Sound and text]\n‹Ambient sound. Dialogue as SPEAKER (delivery): "line". Exact on-screen text in "quotes".›\n`,
+  timeline: (d) => {
+    d = Number.isInteger(d) && d >= 4 ? d : 10; const a = Math.round(d / 3), b = Math.round(2 * d / 3), f = (n) => n.toFixed(1);
+    return `[Overview]\n‹Who does what, where, and how it ends.›\n\n[Timeline]\n${f(0)}–${f(a)} seconds\n‹Opening state. Camera. Who acts, how the other responds, what changes.›\n\n${f(a)}–${f(b)} seconds\n‹Cut to a new framing, or say the shot continues. Action and result.›\n\n${f(b)}–${f(d)} seconds\n‹Final action and the end state.›\n\n[Sound and text]\n‹Ambient sound once. Timed sounds at their cues. Dialogue as SPEAKER (delivery): "line". Exact on-screen text in "quotes".›\n\n[Visuals and continuity]\n‹Style, light, palette. What must stay the same from shot to shot.›\n`;
+  },
+};
+function renderEditor() {
+  const s = cur(), ed = $('#editor');
+  if (!s) { ed.innerHTML = '<div class="ed-empty">Add a scene to begin.</div>'; return; }
+  ed._sigs = {};
+  ed.innerHTML = `<div class="ed-head">
+      <input class="title" data-f="name" value="${esc(s.name)}" placeholder="Untitled scene">
+      <label class="len">Length <input type="number" min="4" max="30" step="1" data-f="duration" value="${esc(s.duration)}"> s</label>
+      <button class="btn primary" data-act="gen" id="ed-gen"></button>
+    </div>
+    <div class="ed-body one">
+      <div id="ed-issues"></div>
+      <div class="pwrap"><div class="hl" id="hl" aria-hidden="true"></div><textarea id="prompt" data-f="prompt" spellcheck="true" placeholder="Describe what happens in this scene. Use your characters' names and they are recognized automatically.">${esc(s.prompt)}</textarea></div>
+      <div class="chips" id="chips"></div>
+      <div class="tl" id="tl" hidden></div><div class="under"><span id="tl-text"></span><span class="count advonly" id="count"></span></div>
+      <div class="sect" style="margin-top:16px"><h3>Results</h3><div class="sheet" id="ed-takes"></div></div>
+      <details class="more advonly" id="more" ${store.get('moreOpen') === '1' ? 'open' : ''}><summary>More for this scene</summary>
+        <div class="sect"><h3>Settings</h3><div class="settings">
+          <label>Episode <input type="number" min="1" data-f="episode" value="${esc(s.episode)}"></label>
+          <label>Input <select data-f="mode">${[['auto', 'Automatic'], ['text', 'Text only'], ['references', 'References'], ['frames', 'First frame']].map(([v, l]) => `<option value="${v}" ${s.mode === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label><input type="checkbox" data-f="audio" ${s.audio !== false ? 'checked' : ''}> Sound</label>
+          <label title="Sand.ai can rewrite your prompt before generating. Turn it off to send a carefully timed prompt exactly as written.">Sand.ai rewrite <select data-f="enhance">${[['default', 'Default (on)'], ['on', 'On'], ['off', 'Off: send as written']].map(([v, l]) => `<option value="${v}" ${s.enhance === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Seed <input type="text" data-f="seed" value="${esc(s.seed)}" placeholder="random"></label>
+          <span>Outline: <button class="btn small" data-act="tpl" data-t="basic">Basic</button> <button class="btn small" data-act="tpl" data-t="timeline">Timed shots</button></span>
+        </div></div>
+        <div class="sect"><h3>Notes per character, for this scene only</h3><div id="ed-refs"></div></div>
+        <div class="sect"><h3>Start and end pictures <span class="mini" style="text-transform:none;letter-spacing:0">optional; replaces reference photos</span></h3><div class="frames" id="ed-frames"></div></div>
+        <div class="sect"><h3>Voice-over notes <span class="mini" style="text-transform:none;letter-spacing:0">for your edit; never sent</span></h3><textarea rows="4" data-f="voiceover" style="height:auto">${esc(s.voiceover)}</textarea></div>
+      </details>
+    </div>`;
+  $('#more').addEventListener('toggle', (e) => store.set('moreOpen', e.target.open ? '1' : '0'));
+  const ta = $('#prompt'), hl = $('#hl'); ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; });
+  edDerived(true);
+}
+function sig(key, value) { const ed = $('#editor'), v = JSON.stringify(value); if (ed._sigs[key] === v) return false; ed._sigs[key] = v; return true; }
+function paintHighlight(s) { // tints recognized names behind the text
+  const text = s.prompt || '', skip = s.exclude || []; let out = '', at = 0;
+  for (const sp of SH.spans(text, S.project)) { out += esc(text.slice(at, sp.start)) + `<mark class="${skip.includes(sp.sid) && !s.refs.includes(sp.sid) ? 'off' : ''}">${esc(text.slice(sp.start, sp.end))}</mark>`; at = sp.end; }
+  const hl = $('#hl'); hl.innerHTML = out + esc(text.slice(at)) + '\n'; hl.scrollTop = $('#prompt').scrollTop;
+}
+function edDerived(force) {
+  const s = cur(); if (!s || !$('#ed-gen')) return;
+  const { r, errors, warnings, tips } = issuesOf(s), pl = plan(s), c = costOf(s), p = S.project;
+  $('#ed-gen').textContent = `${s.takes.length ? 'Try again' : 'Generate'} · ${money(c)}`; $('#ed-gen').disabled = !!errors.length;
+  $('#ed-gen').title = `${Number(s.duration) || 0} s × ${money(pl.rate)} per second, ${pl.api}`;
+  paintHighlight(s);
+  // one box per thing that needs you, each with a button that deals with it
+  const qs = SH.questions(s, p), unk = SH.unknownNames(s, p);
+  if (sig('issues', [errors, warnings, tips, r.fixes, qs, unk]) || force) {
+    let h = '';
+    if (errors.length) h += `<div class="issues bad">${errors.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
+    for (const q of qs) h += `<div class="issues ask"><p>You wrote "${esc(subj(q.a).name)}" and "${esc(subj(q.b).name)}". Are both in this scene?</p><button class="btn small" data-act="q-both" data-a="${q.a}">Yes, both appear</button><button class="btn small" data-act="q-one" data-a="${q.a}">No, only ${esc(subj(q.b).name)}</button></div>`;
+    for (const n of unk) h += `<div class="issues ask"><p>"${esc(n)}" looks like a name. Is it a character?</p><button class="btn small" data-act="addname" data-n="${esc(n)}">Add ${esc(n)}</button><button class="btn small" data-act="ignorename" data-n="${esc(n)}">Not a character</button></div>`;
+    if (warnings.length) h += `<div class="issues warn">${warnings.map((x) => `<p>${esc(x)}</p>`).join('')}${r.fixes.map((f, i) => `<button class="btn small" data-act="fix" data-i="${i}">${esc(f.label)}</button>`).join('')}</div>`;
+    for (const t of tips) if (t.type === 'addFile') h += `<div class="issues tip"><p>${esc(t.text)}</p>${t.sids.map((sid) => `<button class="btn small" data-act="addphoto" data-sid="${sid}">Add a photo of ${esc(subj(sid).name)}</button>`).join('')}</div>`;
+      else if (adv()) h += `<div class="issues tip"><p>${esc(t.text)}</p></div>`;
+    $('#ed-issues').innerHTML = h;
+  }
+  // who is in the scene
+  const att = r.attached, labels = {}; r.media.forEach((it) => it.owners.forEach((o) => { (labels[o.sid] = labels[o.sid] || []).push(it.label); }));
+  const inText = new Set(SH.spans(s.prompt, p).map((x) => x.sid)), left = (s.exclude || []).filter((id) => subj(id) && inText.has(id) && !s.refs.includes(id));
+  if (sig('chips', [att, labels, att.map((id) => [subj(id).name, subjMedia(id).length]), left, adv(), p.config]) || force) {
+    const rest = Object.keys(p.subjects).filter((id) => subj(id).named && !att.includes(id)).sort((a, b) => subj(a).name.localeCompare(subj(b).name));
+    $('#chips').innerHTML = `<span class="mini">${att.length ? 'In this scene:' : 'No characters recognized yet.'}</span>`
+      + att.map((sid) => { const u = subj(sid), m = firstMedia(sid); return `<span class="chipp ${m ? '' : 'nofile'}" data-sid="${sid}" title="${esc(u.note || '')}">${mthumb(m)}${esc(u.name || 'Unnamed')}${adv() && labels[sid] ? ` <span class="lab">${esc(labels[sid].join(' '))}</span>` : ''}<button class="x" data-act="leaveout" title="Not in this scene">×</button></span>`; }).join('')
+      + left.map((sid) => `<span class="mini">${esc(subj(sid).name)} left out <button class="linkbtn" data-act="bringback" data-sid="${sid}">undo</button></span>`).join('')
+      + (rest.length ? `<select id="attach" title="Add someone who is in the scene but not named in the text"><option value="">+ Add</option>${rest.map((id) => `<option value="${id}">${esc(subj(id).name)}</option>`).join('')}</select>` : '')
+      + `<span class="grow"></span><button class="linkbtn" data-act="preview">See exactly what is sent</button><button class="btn" data-act="refine" title="${S.config.refineEngine === 'ai' ? 'An AI model rewrites your description into a full prompt. You approve it first.' : 'Arranges your description into timed shots that fit the length. You approve it first.'}">✨ Refine prompt</button>`;
+  }
+  const n = r.prompt.length, cEl = $('#count'); cEl.textContent = `${n.toLocaleString()} / 15,000 characters sent`; cEl.classList.toggle('over', n > 15000);
+  const tl = r.timeline, strip = $('#tl'), d = Number(s.duration) || 0;
+  if (tl.segments.length) {
+    const span = Math.max(d, tl.end, 0.1); strip.hidden = false;
+    strip.innerHTML = tl.segments.map((g) => `<div class="${g.end > d + 0.001 ? 'over' : ''}" style="left:${(g.start / span) * 100}%;width:${(Math.max(g.end - g.start, 0) / span) * 100}%" title="${g.start}–${g.end} s">${g.start}–${g.end}</div>`).join('');
+    $('#tl-text').textContent = tl.issues.length ? '' : `${plural(tl.segments.length, 'timed shot')} across ${tl.end} s`;
+  } else { strip.hidden = true; $('#tl-text').textContent = ''; }
+  edRefs(force); edFrames(force); edTakes(force);
+}
+function edRefs(force) {
+  const s = cur(), att = R(s).attached;
+  if (!sig('refs', [att, att.map((id) => subj(id).name)]) && !force) return;
+  $('#ed-refs').innerHTML = att.map((sid) => `<div class="refrow" data-sid="${sid}"><div class="top">${mthumb(firstMedia(sid))}<div class="who"><b>${esc(subj(sid).name)}</b></div></div><input type="text" data-note="${sid}" value="${esc((s.notes || {})[sid] || '')}" placeholder="e.g. Outfit: red top"></div>`).join('') || '<p class="hint">Nobody is in this scene yet.</p>';
+}
+function frameHtml(s, key, label) {
+  const m = s[key] && med(s[key]);
+  return m && m.file ? `<div class="frame" data-act="pickframe" data-key="${key}"><img src="/files/uploads/${esc(m.file)}" alt=""><span class="cap">${label}</span><button class="x" data-act="clearframe" data-key="${key}" title="Remove">×</button></div>`
+    : `<div class="frame" data-act="pickframe" data-key="${key}">${label}<br>choose or upload</div>`;
+}
+function edFrames(force) { const s = cur(); if (!sig('frames', [s.firstFrame, s.lastFrame]) && !force) return; $('#ed-frames').innerHTML = frameHtml(s, 'firstFrame', 'Starts on') + frameHtml(s, 'lastFrame', 'Ends on'); }
+function edTakes(force) { // a contact sheet: click the one you like
+  const s = cur(), box = $('#ed-takes');
+  if (!sig('takes', [s.takes, s.chosen, adv()]) && !force) return;
+  if ($$('video', box).some((v) => !v.paused && !v.ended)) { $('#editor')._sigs.takes = null; return; }
+  box.innerHTML = s.takes.slice().reverse().map((t) => {
+    const n = s.takes.indexOf(t) + 1, done = t.status === 'succeeded', busy = ACTIVE.includes(t.status);
+    const pic = t.video ? `<video controls preload="metadata" src="/files/videos/${esc(t.video)}"></video>` : `<div class="ph">${busy ? 'Generating…' : t.status === 'failed' ? 'Failed' : t.mock ? 'Test take<br>(no video)' : 'No video'}</div>`;
+    return `<div class="shot ${s.chosen === t.id ? 'chosen' : ''}" data-take="${t.id}">${pic}
+      <div class="cap"><span><b>Take ${n}</b>${s.chosen === t.id ? ' ✓' : ''}</span><span class="mini">${money(t.cost)}</span></div>
+      ${t.error ? `<div class="err">${esc(t.error)}</div>` : ''}
+      ${done ? `<button class="btn small ${s.chosen === t.id ? 'on' : ''}" data-act="choose">${s.chosen === t.id ? 'Using this one' : 'Use this one'}</button>` : ''}
+      ${done && t.source ? '<button class="btn small" data-act="redo">Change and retry</button>' : ''}
+      <div class="advonly"><button class="btn small" data-act="details">What was sent</button>${t.video ? `<a class="btn small" style="display:block;text-align:center;margin-top:3px" href="/files/videos/${esc(t.video)}" download="${esc((s.name || 'scene').replace(/[^\w.-]+/g, '_'))}_take${n}.mp4">Download</a>` : ''}${busy ? '' : '<button class="btn small" data-act="rmtake">Remove</button>'}${t.seedUsed ? `<div class="mini" style="margin-top:3px">seed ${esc(t.seedUsed)}</div>` : ''}</div></div>`;
+  }).join('') || '<p class="hint" style="grid-column:1/-1">Nothing generated yet. The button at the top shows what this scene costs.</p>';
+}
+function takeDetails(s, t) {
+  const n = s.takes.indexOf(t) + 1, prev = s.takes[n - 2];
+  const mediaHtml = (x) => `<div class="sentmedia">${(x.sentMedia || []).map((m) => `<span class="it">${mthumb(m)}<span><b>${esc(m.label)}</b>${m.who ? '<br>' + esc(m.who) : ''}</span></span>`).join('') || '<span class="mini">No files were sent.</span>'}</div>`;
+  const set = (x) => { const q = x.source || {}; return `${x.duration} s · ${esc(x.aspectRatio || '')} · sound ${q.audio === false ? 'off' : 'on'} · Sand.ai rewrite ${q.enhance === 'off' ? 'off' : q.enhance === 'on' ? 'on' : 'default'} · seed ${esc(x.seedUsed || q.seed || 'random')}`; };
+  let body;
+  if (prev && prev.sentPrompt != null) {
+    const a = (prev.sentPrompt || '').split('\n'), b = (t.sentPrompt || '').split('\n'), inA = new Set(a), inB = new Set(b);
+    body = `<p class="mini">${prev.sentPrompt === t.sentPrompt ? `The prompt is identical to take ${n - 1}.` : `Red lines were only in take ${n - 1}; green lines are new in take ${n}.`}</p><div class="cols">
+      <div><b>Take ${n - 1}</b><div class="mini">${set(prev)}</div>${mediaHtml(prev)}<pre class="sent">${a.map((l) => inB.has(l) ? esc(l) + '\n' : `<span class="del">${esc(l) || ' '}</span>`).join('')}</pre></div>
+      <div><b>Take ${n}</b><div class="mini">${set(t)}</div>${mediaHtml(t)}<pre class="sent">${b.map((l) => inA.has(l) ? esc(l) + '\n' : `<span class="ins">${esc(l) || ' '}</span>`).join('')}</pre></div></div>`;
+  } else body = `<div class="mini">${set(t)}</div>${mediaHtml(t)}<pre class="sent">${esc(t.sentPrompt || '(not recorded)')}</pre>`;
+  ask(`<h2>${esc(s.name || 'Scene')}: what take ${n} was sent</h2>${body}`, null, true);
+}
+async function redoFrom(s, t) { // go back to what made this take, keep its seed, and let the user change one thing
+  try {
+    await flush(); await api('POST', `/api/takes/${t.id}/restore${t.seedUsed ? '?seed=1' : ''}`); await sync(); select(s.id, true);
+    toast(`Back to take ${s.takes.indexOf(t) + 1}'s prompt${t.seedUsed ? ', with the same seed so the result stays close' : ''}. Change what you want, then press Try again.`, null, null, 9000);
+  } catch (e) { showError(e); }
+}
+function previewScene(s) {
+  const { r, errors, warnings } = issuesOf(s), pl = plan(s);
+  const pics = r.mode === 'frames' ? [['Starts on', s.firstFrame], ['Ends on', s.lastFrame]].filter((x) => x[1] && med(x[1])).map(([l, id]) => `<span class="it">${mthumb(med(id))}<b>${l}</b></span>`)
+    : r.media.map((it) => `<span class="it">${mthumb(med(it.id))}<span><b>${esc(it.label)}</b><br>${esc(it.owners.map((o) => subj(o.sid).name).join(', '))}</span></span>`);
+  ask(`<h2>Exactly what Sand.ai receives</h2>
+    <p>${Number(s.duration)} s · ${esc(S.project.aspectRatio)} · ${money(costOf(s))} (${pl.api})</p>
+    <div class="sentmedia">${pics.join('') || '<span class="mini">No files are sent with this scene.</span>'}</div>
+    ${errors.map((x) => `<div class="err">${esc(x)}</div>`).join('')}${warnings.map((x) => `<div class="warnt">${esc(x)}</div>`).join('')}
+    <pre class="sent">${esc(r.prompt) || '(no prompt)'}</pre>
+    <p class="mini">The lines at the top were written for you from the names and photos on the right. ${r.prompt.length.toLocaleString()} of 15,000 characters.</p>`, null, true);
+}
+async function refineScene(s) {
+  if (!String(s.prompt || '').trim()) return toast('Write a sentence or two about what happens first, then Refine can shape it.');
+  const btn = $('[data-act=refine]'); if (btn) { btn.disabled = true; btn.textContent = 'Refining…'; }
+  try {
+    await flush(); const out = await api('POST', `/api/scenes/${s.id}/refine`);
+    if (out.prompt.trim() === s.prompt.trim()) { toast(out.notes[0] || 'Nothing needed changing.'); return; }
+    const use = await ask(`<h2>Refined prompt</h2>${out.notes.map((x) => `<p class="hint" style="margin-bottom:4px">${esc(x)}</p>`).join('')}
+      <div class="cols"><div><b>Yours</b><pre class="sent">${esc(s.prompt)}</pre></div><div><b>Refined</b><pre class="sent">${esc(out.prompt)}</pre></div></div>
+      <p class="mini">Nothing changes unless you choose the refined version. You can keep editing it afterwards.</p>`, 'Use the refined version', true, 'Keep mine');
+    if (use) { $('#prompt').value = out.prompt; patchScene(s, { prompt: out.prompt }); }
+  } catch (e) { showError(e); } finally { $('#editor')._sigs.chips = null; edDerived(); }
+}
+$('#editor').addEventListener('input', (e) => {
+  const s = cur(); if (!s) return;
+  if (e.target.dataset.note) { const notes = Object.assign({}, s.notes); notes[e.target.dataset.note] = e.target.value; patchScene(s, { notes }); return; }
+  const f = e.target.dataset.f; if (!f) return;
+  let v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (f === 'duration' || f === 'episode') v = v === '' ? '' : Number(v);
+  patchScene(s, { [f]: v });
+  if (f === 'episode') { clearTimeout(renderEditor.t); renderEditor.t = setTimeout(renderList, 600); }
+});
+$('#editor').addEventListener('change', (e) => { const s = cur(); if (e.target.id === 'attach' && e.target.value && s) patchScene(s, { refs: s.refs.concat(e.target.value), exclude: s.exclude.filter((x) => x !== e.target.value) }); });
+$('#editor').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]'), s = cur(); if (!b || !s) return; const a = b.dataset.act;
+  const tk = b.closest('[data-take]'), t = tk && s.takes.find((x) => x.id === tk.dataset.take);
+  const sid = b.dataset.sid || (b.closest('[data-sid]') || { dataset: {} }).dataset.sid;
+  try {
+    if (a === 'gen') preflight([s.id], true);
+    else if (a === 'preview') previewScene(s);
+    else if (a === 'refine') refineScene(s);
+    else if (a === 'fix') { const f = R(s).fixes[+b.dataset.i]; if (f && f.type === 'duration') { patchScene(s, { duration: f.value }); $('#editor [data-f=duration]').value = f.value; } }
+    else if (a === 'q-both') patchScene(s, { asked: s.asked.concat(b.dataset.a) });
+    else if (a === 'q-one') patchScene(s, { asked: s.asked.concat(b.dataset.a), exclude: s.exclude.concat(b.dataset.a) });
+    else if (a === 'leaveout') patchScene(s, { refs: s.refs.filter((x) => x !== sid), exclude: s.exclude.includes(sid) ? s.exclude : s.exclude.concat(sid), asked: s.asked.includes(sid) ? s.asked : s.asked.concat(sid) });
+    else if (a === 'bringback') patchScene(s, { exclude: s.exclude.filter((x) => x !== sid) });
+    else if (a === 'addphoto') chooseFiles(ANY, true, (fs) => addFilesTo(sid, fs));
+    else if (a === 'addname') { await flush(); const r = await api('POST', '/api/subjects', { name: b.dataset.n }); await sync(); toast(`${b.dataset.n} added. Drop a photo on the card to keep ${b.dataset.n} consistent.`); const c = $(`#cast .cc[data-id="${r.id}"]`); if (c) c.scrollIntoView({ block: 'nearest' }); }
+    else if (a === 'ignorename') { S.project.ignoredNames = (S.project.ignoredNames || []).concat(b.dataset.n); await api('PATCH', '/api/project', { ignoredNames: S.project.ignoredNames }); edDerived(); }
+    else if (a === 'tpl') {
+      const text = TEMPLATES[b.dataset.t](Number(s.duration)), ta = $('#prompt');
+      if (ta.value.trim() && !await ask('<h2>Replace the prompt?</h2><p>The outline replaces what is in the box now. Hints in ‹angle marks› are placeholders to write over.</p>', 'Replace')) return;
+      ta.value = text; patchScene(s, { prompt: text }); ta.focus();
+    }
+    else if (a === 'clearframe') { e.stopPropagation(); patchScene(s, { [b.dataset.key]: null }); }
+    else if (a === 'pickframe') pickFrame(s, b.dataset.key);
+    else if (a === 'choose' && t) patchScene(s, { chosen: s.chosen === t.id ? null : t.id });
+    else if (a === 'redo' && t) redoFrom(s, t);
+    else if (a === 'details' && t) takeDetails(s, t);
+    else if (a === 'rmtake' && t) { await flush(); await api('DELETE', '/api/takes/' + t.id); await sync(); }
+  } catch (err) { showError(err); }
+});
+$('#editor').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && cur()) { e.preventDefault(); preflight([sel], true); } });
+
+// ---------- uploads ----------
+let onFiles = null;
+function chooseFiles(accept, multiple, cb) { onFiles = cb; const f = $('#file'); f.accept = accept; f.multiple = multiple; f.click(); }
+$('#file').addEventListener('change', (e) => { const cb = onFiles; onFiles = null; const fs = [...e.target.files]; e.target.value = ''; if (cb && fs.length) cb(fs); });
+const ANY = 'image/png,image/jpeg,image/webp,video/mp4,video/quicktime,audio/mpeg,audio/wav,.mp3,.wav,.mov,.mp4', IMG = 'image/png,image/jpeg,image/webp';
+function mediaLength(f, tag) { return new Promise((res) => { const el = document.createElement(tag), url = URL.createObjectURL(f); const done = (v) => { URL.revokeObjectURL(url); res(v); }; el.preload = 'metadata'; el.onloadedmetadata = () => done(isFinite(el.duration) ? el.duration : null); el.onerror = () => done(null); setTimeout(() => done(null), 8000); el.src = url; }); }
+async function checkFile(f) { // limits from Sand.ai's prompt guide
+  const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : null, mb = f.size / 1048576;
+  if (kind === 'image') {
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) throw new Error(`${f.name}: use a PNG, JPEG or WebP image.`);
+    if (mb >= 30) throw new Error(`${f.name}: images must be under 30 MB.`);
+    const bmp = await createImageBitmap(f).catch(() => null); if (!bmp) throw new Error(`${f.name}: this image could not be read.`);
+    const w = bmp.width, h = bmp.height; bmp.close();
+    if (w < 16 || h < 16 || w > 10000 || h > 10000) throw new Error(`${f.name}: each side must be 16 to 10,000 pixels (this one is ${w} × ${h}).`);
+    if (w * h > 16e6) throw new Error(`${f.name}: this photo is too large (${(w * h / 1e6).toFixed(1)} million pixels; the limit is 16 million). Save a smaller copy and try again.`);
+    return { kind };
+  }
+  if (kind === 'video' || kind === 'audio') {
+    if (kind === 'video' && !/^video\/(mp4|quicktime)$/.test(f.type)) throw new Error(`${f.name}: use an MP4 or MOV video.`);
+    if (kind === 'audio' && !/^audio\/(mpeg|mp3|wav|x-wav|wave)$/.test(f.type)) throw new Error(`${f.name}: use a WAV or MP3 file.`);
+    if (mb > (kind === 'video' ? 200 : 15)) throw new Error(`${f.name}: ${kind === 'video' ? 'videos can be up to 200 MB' : 'audio clips can be up to 15 MB'}.`);
+    const d = await mediaLength(f, kind);
+    if (d != null && (d < 2 || d > 30.05)) throw new Error(`${f.name}: a reference ${kind} must be 2 to 30 seconds long (this one is ${d.toFixed(1)} s).`);
+    return { kind, duration: d, unknownLength: d == null };
+  }
+  throw new Error(`${f.name}: use a photo (PNG, JPEG, WebP), a video (MP4, MOV) or audio (WAV, MP3).`);
+}
+async function uploadFile(f, params) {
+  const info = await checkFile(f), q = new URLSearchParams(Object.assign({ name: f.name }, params || {}));
+  if (info.duration) q.set('duration', info.duration.toFixed(1));
+  const r = await fetch('/api/media?' + q, { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Upload failed.');
+  if (info.unknownLength) toast(`${f.name} was added, but its length could not be read here. Reference clips must be 2 to 30 seconds.`, null, null, 9000);
+  return d;
+}
+// A dropped file becomes a new card. All it needs is a name.
+async function addNew(files) {
+  let firstErr = null, firstId = null;
+  await flush().catch(() => {});
+  for (const f of files) { try { const r = await uploadFile(f, { newSubject: 1 }); firstId = firstId || r.subjectId; } catch (e) { firstErr = firstErr || e; } }
+  await softSync(); if (firstErr) showError(firstErr);
+  const inp = firstId && $(`#cast .cc[data-id="${firstId}"] .cname`); if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); }
+}
+async function addFilesTo(sid, files) { // another photo of someone who already has a card
+  let firstErr = null; await flush().catch(() => {});
+  for (const f of files) { try { await uploadFile(f, { subject: sid }); } catch (e) { firstErr = firstErr || e; } }
+  await softSync(); if (firstErr) showError(firstErr); else if (subjMedia(sid).length > 1) toast(`${subj(sid).name} now has ${subjMedia(sid).length} files. All of them are sent as views of the same ${SH.KINDS[subj(sid).kind][0].toLowerCase()}.`);
+}
+function pickFrame(s, key) {
+  const d = $('#dlg'), ids = Object.keys(S.project.media).filter((id) => med(id).kind === 'image' && med(id).file);
+  const owner = (id) => Object.values(S.project.subjects).filter((u) => u.media.some((m) => m.id === id)).map((u) => u.name).join(', ');
+  d.className = '';
+  $('#dlg-in').innerHTML = `<h2>Choose the picture the clip ${key === 'firstFrame' ? 'starts' : 'ends'} on</h2><p class="hint">The clip ${key === 'firstFrame' ? 'opens' : 'finishes'} on this exact image. A scene with a start picture cannot also send character photos.</p>
+    <div class="pick">${ids.map((id) => `<button data-id="${id}"><img src="/files/uploads/${esc(med(id).file)}" alt="">${esc(owner(id) || med(id).name)}</button>`).join('') || '<p class="hint">No photos yet.</p>'}</div>
+    <div class="acts"><button class="btn" data-up="1">Upload a new image…</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button></div>`;
+  d.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.id) { patchScene(s, { [key]: b.dataset.id }); d.close(); }
+    else if (b.dataset.up) { d.close(); chooseFiles(IMG, false, async (fs) => { try { await flush(); const r = await uploadFile(fs[0]); S.project.media[r.id] = r.media; patchScene(s, { [key]: r.id }); } catch (err) { showError(err); } }); }
+    else if (b.dataset.x !== undefined) d.close();
+  };
+  d.oncancel = null; d.onchange = null; d.showModal();
+}
+
+// ---------- characters and references panel ----------
+function renderCast() {
+  const p = S.project, ids = Object.keys(p.subjects).sort((a, b) => (subj(a).named ? 1 : 0) - (subj(b).named ? 1 : 0) || (subj(a).name || '').localeCompare(subj(b).name || ''));
+  const focusId = document.activeElement && document.activeElement.classList.contains('cname') ? document.activeElement.closest('.cc').dataset.id : null;
+  $('#cast').innerHTML = ids.map((id) => {
+    const u = subj(id), ms = subjMedia(id), m = ms[0] && med(ms[0].id);
+    const pic = m ? (m.kind === 'image' ? `<img src="/files/uploads/${esc(m.file)}" alt="">` : m.kind === 'video' ? '▶ video' : '♪ audio') : 'add<br>photo';
+    return `<div class="cc ${u.named ? '' : 'unnamed'}" data-id="${id}"><div class="pic ${m ? '' : 'none'}" data-cact="pic" title="${m ? (u.named ? 'Click to put ' + esc(u.name) + ' in the prompt. Drop another photo here to add an angle.' : 'Type a name first') : 'Click to add a photo'}">${pic}${ms.length > 1 ? `<span class="cnt">${ms.length}</span>` : ''}</div>
+      <div class="info"><input class="cname" value="${esc(u.name)}" placeholder="Type a name, then Enter" aria-label="Name">
+      <div class="sub"><select class="ckind" title="What this is">${Object.keys(SH.KINDS).map((k) => `<option value="${k}" ${u.kind === k ? 'selected' : ''}>${SH.KINDS[k][0]}</option>`).join('')}</select><a data-cact="more">details</a></div></div></div>`;
+  }).join('') || '<p class="hint" style="padding:8px">No one here yet. Add the people, places and props that should look the same in every scene.</p>';
+  if (focusId) { const i = $(`#cast .cc[data-id="${focusId}"] .cname`); if (i) i.focus(); }
+}
+function insertName(text) {
+  const ta = $('#prompt'); if (!ta) return;
+  const pos = ta.selectionStart, before = ta.value.slice(0, pos), sp = before && !/\s$/.test(before) ? ' ' : '';
+  ta.setRangeText(sp + text + ' ', pos, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus();
+}
+$('#cast').addEventListener('mousedown', (e) => { if (e.target.closest('[data-cact=pic]')) e.preventDefault(); }); // keep the cursor in the prompt
+$('#cast').addEventListener('click', (e) => {
+  const c = e.target.closest('.cc'), a = e.target.closest('[data-cact]'); if (!c || !a) return; const id = c.dataset.id, u = subj(id);
+  if (a.dataset.cact === 'more') openLibrary(null, id);
+  else if (!subjMedia(id).length) chooseFiles(ANY, true, (fs) => addFilesTo(id, fs));
+  else if (!u.named) $('.cname', c).focus();
+  else insertName(u.name);
+});
+async function saveCard(c, body, moveOn) {
+  try {
+    await flush(); await api('PATCH', '/api/subjects/' + c.dataset.id, body); await softSync();
+    if (moveOn) { const n = $('#cast .cc.unnamed .cname'); if (n) n.focus(); else if ($('#prompt')) $('#prompt').focus(); } // next card to name, or on to the prompt
+  } catch (err) { showError(err); renderCast(); }
+}
+$('#cast').addEventListener('change', (e) => {
+  const c = e.target.closest('.cc'); if (!c) return;
+  if (e.target.classList.contains('cname')) { const v = e.target.value.trim(), go = enterOn === e.target; enterOn = null; if (v && v !== subj(c.dataset.id).name) saveCard(c, { name: v }, go); else e.target.value = subj(c.dataset.id).name; }
+  else if (e.target.classList.contains('ckind')) saveCard(c, { kind: e.target.value });
+});
+let enterOn = null;
+$('#cast').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('cname')) { e.preventDefault(); enterOn = e.target; e.target.blur(); } });
+$('#castdrop').onclick = () => chooseFiles(ANY, true, addNew);
+['dragover', 'dragleave', 'drop'].forEach((ev) => $('#castpane').addEventListener(ev, (e) => {
+  if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault();
+  const card = e.target.closest('.cc'), zone = $('#castdrop');
+  $$('#cast .cc.over').forEach((x) => x.classList.remove('over')); zone.classList.remove('over');
+  if (ev === 'dragover') (card || zone).classList.add('over');
+  if (ev === 'drop') { const fs = [...e.dataTransfer.files]; if (card) addFilesTo(card.dataset.id, fs); else addNew(fs); }
+}));
+
+// ---------- details dialog (kept out of the way) ----------
+function usedIn(sid) { return S.project.scenes.filter((s) => SH.attached(s, S.project).includes(sid)).length; }
+function renderLib(focus) {
+  const p = S.project, ids = Object.keys(p.subjects).sort((a, b) => (a === focus ? -1 : b === focus ? 1 : 0) || (subj(a).named ? 1 : 0) - (subj(b).named ? 1 : 0) || (subj(a).name || '').localeCompare(subj(b).name || ''));
+  $('#lib').innerHTML = ids.map((id) => {
+    const u = subj(id), n = usedIn(id);
+    const media = u.media.filter((m) => med(m.id)).map((m) => { const x = med(m.id); return `<div class="mrow" data-mid="${m.id}">${mthumb(x)}<input type="text" data-where="1" value="${esc(m.where)}" placeholder="${x.kind === 'image' ? 'optional: front view, or: on the left' : x.kind + (x.duration ? ', ' + x.duration + ' s' : '')}" title="${esc(x.name)}"><button class="x" data-lact="rmmedia" title="Remove this file">×</button></div>`; }).join('');
+    return `<div class="card ${u.named ? '' : 'unnamed'}" data-id="${id}">
+      <label style="margin-top:0">Name${u.named ? '' : ' <b class="warnt">(required)</b>'}</label><input type="text" data-lf="name" value="${esc(u.name)}" placeholder="How prompts should call it, e.g. Maggie">
+      <label>Also called (separate with commas)</label><input type="text" data-lf="aliases" value="${esc(u.aliases || '')}" placeholder="e.g. her cousin, May">
+      <label>What to keep, and what can change</label><input type="text" data-lf="note" value="${esc(u.note)}" placeholder="${esc(SH.KINDS[u.kind][1])}">
+      <label>Files${u.media.length > 1 ? ' (say which view each one is)' : ''}</label>${media || '<div class="mini">No file yet, so scenes describe this in words only.</div>'}
+      <div class="foot"><span><button class="btn small" data-lact="addfiles">+ Add files</button> <button class="btn small" data-lact="share" title="For one picture with two people in it">+ Shared picture</button></span><span>${n ? 'In ' + plural(n, 'scene') : 'Not used yet'} <button class="btn small" data-lact="del">Delete</button></span></div></div>`;
+  }).join('') || '<p class="hint">Nothing here yet.</p>';
+}
+let libFocus = null;
+function openLibrary(msg, focus) { libFocus = focus || null; flush().then(() => { $('#lib-msg').innerHTML = msg ? `<div class="issues warn">${esc(msg)}</div>` : ''; renderLib(libFocus); if (!$('#libdlg').open) $('#libdlg').showModal(); $('#lib').scrollTop = 0; }).catch(showError); }
+function libError(e) { $('#lib-msg').innerHTML = `<div class="issues bad">${esc(e.message || e)}</div>`; }
+$('#openlib').onclick = () => openLibrary();
+$('#lib-done').onclick = () => $('#libdlg').close();
+$('#libdlg').addEventListener('close', () => { sync().catch(showError); });
+$('#lib-add').onclick = () => chooseFiles(ANY, true, async (fs) => { for (const f of fs) { try { await uploadFile(f, { newSubject: 1 }); } catch (e) { libError(e); } } await sync(true); renderLib(libFocus); });
+$('#lib-new').onclick = async () => { try { await api('POST', '/api/subjects', {}); await sync(true); renderLib(libFocus); const f = $('#lib .card.unnamed input[data-lf=name]'); if (f) f.focus(); } catch (e) { libError(e); } };
+$('#lib').addEventListener('change', async (e) => {
+  const c = e.target.closest('.card'); if (!c) return; const id = c.dataset.id, u = subj(id);
+  try {
+    if (e.target.dataset.lf) await api('PATCH', '/api/subjects/' + id, { [e.target.dataset.lf]: e.target.value });
+    else if (e.target.dataset.where) { const mid = e.target.closest('.mrow').dataset.mid; await api('PATCH', '/api/subjects/' + id, { media: u.media.map((m) => m.id === mid ? { id: m.id, where: e.target.value } : m) }); }
+    else return;
+    $('#lib-msg').innerHTML = ''; await sync(true); renderLib(libFocus);
+  } catch (err) { libError(err); renderLib(libFocus); }
+});
+$('#lib').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-lact]'), c = e.target.closest('.card'); if (!b || !c) return; const id = c.dataset.id, u = subj(id), a = b.dataset.lact;
+  try {
+    if (a === 'addfiles') chooseFiles(ANY, true, async (fs) => { try { for (const f of fs) await uploadFile(f, { subject: id }); } catch (err) { libError(err); } await sync(true); renderLib(libFocus); });
+    else if (a === 'rmmedia') { const mid = b.closest('.mrow').dataset.mid; await api('PATCH', '/api/subjects/' + id, { media: u.media.filter((m) => m.id !== mid) }); await sync(true); renderLib(libFocus); }
+    else if (a === 'del') { const n = usedIn(id); if (n && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `In ${plural(n, 'scene')}. Delete?`; return; } await api('DELETE', '/api/subjects/' + id); await sync(true); renderLib(libFocus); }
+    else if (a === 'share') {
+      const others = Object.keys(S.project.media).filter((mid) => med(mid).kind === 'image' && !u.media.some((m) => m.id === mid));
+      if (!others.length) return libError(new Error('There are no other photos to share yet.'));
+      const box = document.createElement('div'); box.className = 'pick'; box.style.marginTop = '8px';
+      box.innerHTML = others.map((mid) => `<button data-share="${mid}"><img src="/files/uploads/${esc(med(mid).file)}" alt="">${esc(med(mid).name)}</button>`).join('');
+      box.onclick = async (ev) => { const sb = ev.target.closest('[data-share]'); if (!sb) return; try { await api('PATCH', '/api/subjects/' + id, { media: u.media.concat({ id: sb.dataset.share, where: '' }) }); await sync(true); renderLib(libFocus); $('#lib-msg').innerHTML = '<div class="issues warn">Shared. Now say where each person is in that picture, for example "on the left" and "on the right".</div>'; } catch (err) { libError(err); } };
+      const old = $('.pick', c); if (old) old.remove(); else c.appendChild(box);
+    }
+  } catch (err) { libError(err); }
+});
+
+// ---------- the check before every spend ----------
+async function preflight(ids, allChecked) {
+  try { await flush(); } catch (e) { return showError(e); }
+  const scenes = ids.map(scene).filter(Boolean), d = $('#dlg'); if (!scenes.length) return;
+  const rows = scenes.map((s) => { const i = issuesOf(s), pl = plan(s); return { s, pl, errors: i.errors, warnings: i.warnings, tips: i.tips, cost: costOf(s), on: !i.errors.length && (allChecked || !s.takes.some((t) => t.status === 'succeeded' || ACTIVE.includes(t.status))) }; });
+  const single = rows.length === 1;
+  const draw = () => {
+    const on = rows.filter((r) => r.on), sum = (a) => a.reduce((n, r) => n + r.cost, 0), secs = (a) => a.reduce((n, r) => n + Number(r.s.duration), 0);
+    const bt = on.filter((r) => r.pl.api === 'batch'), warned = on.filter((r) => r.warnings.length).length, blocked = rows.filter((r) => r.errors.length).length, noPhoto = on.filter((r) => r.tips.some((t) => t.type === 'addFile')).length;
+    d.className = single ? '' : 'wide';
+    const note = (r) => r.errors.map((x) => `<div class="err" style="margin:0">${esc(x)}</div>`).join('') + r.warnings.map((x) => `<div class="warnt">${esc(x)}</div>`).join('') + r.tips.filter((t) => t.type === 'addFile').map((t) => `<div class="mini">${esc(t.text)}</div>`).join('');
+    const top = (blocked ? `<div class="issues bad">${plural(blocked, 'scene')} cannot be generated until ${blocked === 1 ? 'it is' : 'they are'} fixed.</div>` : '')
+      + (warned ? `<div class="issues warn">${single ? 'This scene has a warning.' : plural(warned, 'scene') + (warned === 1 ? ' has a warning.' : ' have warnings.')} You would be paying for ${warned === 1 ? 'it' : 'them'} as ${warned === 1 ? 'it stands' : 'they stand'}.</div>` : '')
+      + (noPhoto && !single ? `<div class="issues tip">${plural(noPhoto, 'scene')} ${noPhoto === 1 ? 'uses a character' : 'use characters'} with no photo yet. They will be described in words, so their look may change from scene to scene.</div>` : '');
+    const body = single
+      ? `<p style="font-size:15px"><b>${esc(rows[0].s.name || 'This scene')}</b>: ${Number(rows[0].s.duration)} seconds for <b>${money(rows[0].cost)}</b>.</p>${note(rows[0])}`
+      : `<div class="pfwrap"><table class="pf"><thead><tr><th></th><th>Scene</th><th class="r">Length</th><th class="r">Cost</th><th>Notes</th></tr></thead><tbody>
+        ${rows.map((r, i) => `<tr><td><input type="checkbox" data-i="${i}" ${r.on ? 'checked' : ''} ${r.errors.length ? 'disabled' : ''}></td><td><b>${esc(r.s.name || 'Untitled scene')}</b>${r.s.takes.length ? `<div class="mini">${plural(r.s.takes.length, 'take')} already</div>` : ''}</td><td class="r">${Number(r.s.duration)} s</td><td class="r">${money(r.cost)}</td><td>${note(r) || '<span class="mini">ready</span>'}</td></tr>`).join('')}
+        </tbody></table></div><p style="margin:10px 0 0">${plural(on.length, 'scene')}, ${secs(on)} seconds. <b>Total: ${money(sum(on))}</b></p>`;
+    $('#dlg-in').innerHTML = `<h2>${single ? 'Generate this scene?' : 'Check before generating'}</h2>${top}${body}
+      <p class="mini">${bt.length ? 'Batch price: cheaper, but there is no guaranteed finish time. ' : ''}An estimate from Sand.ai's listed price. Failed takes are not charged.${S.config.mock ? ' Test mode: nothing is charged.' : ''}</p>
+      <div class="acts">${!single && warned ? '<button class="btn" data-pf="warn">Leave out scenes with warnings</button>' : ''}<span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-pf="go" ${on.length ? '' : 'disabled'}>Generate${single ? '' : ' ' + plural(on.length, 'scene')} · ${money(sum(on))}</button></div>`;
+  };
+  d.onchange = (e) => { if (e.target.dataset.i !== undefined) { rows[+e.target.dataset.i].on = e.target.checked; draw(); } };
+  d.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) d.close();
+    else if (b.dataset.pf === 'warn') { rows.forEach((r) => { if (r.warnings.length) r.on = false; }); draw(); }
+    else if (b.dataset.pf === 'go') { b.disabled = true; try { await api('POST', '/api/generate', { sceneIds: rows.filter((r) => r.on).map((r) => r.s.id) }); d.close(); await sync(); } catch (err) { d.close(); showError(err); } }
+  };
+  d.oncancel = null; draw(); d.showModal();
+}
+$('#genall').onclick = () => { if (checked.size && adv()) return preflight([...checked], true); preflight(S.project.scenes.map((s) => s.id), false); };
+
+// ---------- watch an episode: chosen takes played in order ----------
+$('#review').onclick = () => {
+  const p = S.project, eps = [...new Set(p.scenes.map((s) => s.episode))].sort((a, b) => a - b), d = $('#dlg'); if (!eps.length) return;
+  let ep = (cur() || p.scenes[0]).episode, at = 0;
+  const pickTake = (s) => s.takes.find((t) => t.id === s.chosen && t.video) || null;
+  const draw = () => {
+    const list = p.scenes.filter((s) => s.episode === ep), ready = list.filter(pickTake), secs = ready.reduce((n, s) => n + pickTake(s).duration, 0);
+    d.className = 'wide';
+    $('#dlg-in').innerHTML = `<h2>Watch ${eps.length > 1 ? `episode <select id="rv-ep">${eps.map((e) => `<option ${e === ep ? 'selected' : ''}>${e}</option>`).join('')}</select>` : 'what you have so far'}</h2>
+      <p class="hint">${ready.length} of ${plural(list.length, 'scene')} ${ready.length === 1 ? 'has' : 'have'} a chosen take${secs ? ` (${secs} s)` : ''}. They play in order. Narration and captions are added in your edit.</p>
+      <div class="review"><div><video id="rv-video" controls></video><div class="mini" id="rv-now"></div></div>
+      <ol>${list.map((s, i) => { const t = pickTake(s); return `<li class="${t ? '' : 'miss'}" data-i="${i}">${esc(s.name || 'Untitled scene')} <span class="mini">${t ? t.duration + ' s' : s.takes.some((x) => x.status === 'succeeded') ? 'pick a take' : 'not generated'}</span></li>`; }).join('')}</ol></div>
+      <div class="acts"><button class="btn" data-x="0">Close</button></div>`;
+    const v = $('#rv-video'), play = (i) => { let j = i; while (j < list.length && !pickTake(list[j])) j++; if (j >= list.length) { $('#rv-now').textContent = ready.length ? 'End.' : 'Choose a take in each scene and they will play here in order.'; return; }
+      at = j; v.src = '/files/videos/' + pickTake(list[j]).video; v.play().catch(() => {}); $('#rv-now').textContent = 'Playing: ' + (list[j].name || 'Untitled scene'); $$('#dlg-in li').forEach((li) => li.classList.toggle('now', +li.dataset.i === j)); };
+    v.onended = () => play(at + 1);
+    $('#dlg-in ol').onclick = (e) => { const li = e.target.closest('li'); if (li && !li.classList.contains('miss')) play(+li.dataset.i); };
+    if ($('#rv-ep')) $('#rv-ep').onchange = (e) => { ep = Number(e.target.value); draw(); };
+    play(0);
+  };
+  d.onclick = (e) => { if (e.target.dataset && e.target.dataset.x !== undefined) d.close(); }; d.onchange = null; d.oncancel = null;
+  draw(); d.showModal();
+};
+
+// ---------- project settings ----------
+$('#pname').addEventListener('change', (e) => { S.project.name = e.target.value; document.title = e.target.value + ' · Scene Grid'; api('PATCH', '/api/project', { name: e.target.value }).catch(showError); });
+$('#ratio').addEventListener('change', (e) => { S.project.aspectRatio = e.target.value; api('PATCH', '/api/project', { aspectRatio: e.target.value }).catch(showError); });
+function repriced() { renderList(); edDerived(); totals(); }
+$('#pmode').addEventListener('click', (e) => { const m = e.target.dataset.m; if (!m) return; S.project.pricingMode = m; api('PATCH', '/api/project', { pricingMode: m }).catch(showError); repriced(); });
+for (const [id, k] of [['r-rt', 'realtime'], ['r-b', 'batch']]) $('#' + id).addEventListener('change', (e) => { const v = Number(e.target.value); if (!(v >= 0)) return; S.project.rates[k] = v; api('PATCH', '/api/project', { rates: S.project.rates }).catch(showError); repriced(); });
+function setAdv(on) { document.body.classList.toggle('adv', on); $('#advtoggle').classList.toggle('on', on); $('#advtoggle').textContent = on ? 'Advanced: on' : 'Advanced'; store.set('adv', on ? '1' : '0'); if (S) { renderList(); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } totals(); } }
+$('#advtoggle').onclick = () => setAdv(!adv());
+$('#newproj').onclick = async () => {
+  if (!await ask('<h2>Start a new, empty project?</h2><p>The current project is kept as a dated file in the data folder, and its videos stay in data/videos. The screen starts fresh with one empty scene and no characters.</p>', 'Start new project')) return;
+  try { await flush(); await api('POST', '/api/new-project', { name: 'Untitled project' }); store.set('guideDone', '0'); sel = null; checked.clear(); await sync(); } catch (e) { showError(e); }
+};
+
+// ---------- loading and polling ----------
+// Full reload after a structural change. quiet = data only (used while the details dialog is open).
+async function sync(quiet) {
+  const d = await api('GET', '/api/state'); S = d; S.project.config = d.config.refineEngine;
+  if (!scene(sel)) sel = (S.project.scenes[0] || {}).id || null;
+  for (const id of [...checked]) if (!scene(id)) checked.delete(id);
+  if (quiet) return;
+  $('#pname').value = S.project.name; $('#ratio').value = S.project.aspectRatio; $('#r-rt').value = S.project.rates.realtime; $('#r-b').value = S.project.rates.batch;
+  document.title = S.project.name + ' · Scene Grid'; setNotice(); renderList(); renderEditor(); renderCast(); totals();
+}
+// After a change to characters: refresh everything that depends on them without disturbing the prompt box.
+async function softSync() {
+  const d = await api('GET', '/api/state'), s = cur(), typed = s && { prompt: s.prompt };
+  S = d; S.project.config = d.config.refineEngine; if (s && cur() && typed) cur().prompt = $('#prompt') ? $('#prompt').value : typed.prompt;
+  renderCast(); S.project.scenes.forEach(updateRow); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } totals();
+}
+// Light refresh while generating: only takes change, so typing is never interrupted.
+async function poll() {
+  if (!S || $('#libdlg').open || Object.keys(timers).length) return;
+  const d = await api('GET', '/api/state'); S.config = d.config;
+  for (const id in d.project.media) if (S.project.media[id]) S.project.media[id].assetId = d.project.media[id].assetId;
+  for (const ns of d.project.scenes) { const s = scene(ns.id); if (!s) continue; if (JSON.stringify(s.takes) !== JSON.stringify(ns.takes)) { s.takes = ns.takes; if (s.chosen && !s.takes.some((t) => t.id === s.chosen)) s.chosen = null; updateRow(s); if (s.id === sel) edDerived(); } }
+  totals();
+}
+if (store.get('adv') === '1') { document.body.classList.add('adv'); $('#advtoggle').classList.add('on'); $('#advtoggle').textContent = 'Advanced: on'; }
+sync().catch(showError);
+setInterval(() => poll().catch(() => {}), 3000);

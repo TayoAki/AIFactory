@@ -1,0 +1,361 @@
+{
+ "name": "NeNe vertical drama",
+ "aspectRatio": "9:16",
+ "subjects": [
+  {
+   "tag": "nene",
+   "name": "NeNe",
+   "note": "Keep her face, hair and build."
+  },
+  {
+   "tag": "nene_now",
+   "name": "present-day NeNe",
+   "note": "Keep her face, hair and build."
+  },
+  {
+   "tag": "boyfriend",
+   "name": "the Boyfriend",
+   "note": "Keep his face and build."
+  },
+  {
+   "tag": "genesis",
+   "name": "Genesis",
+   "note": "Keep her face, braids and build."
+  },
+  {
+   "tag": "eureka",
+   "name": "Eureka",
+   "note": "Keep her face, short curls and build."
+  },
+  {
+   "tag": "condo",
+   "kind": "place",
+   "name": "the condo living room",
+   "note": "Keep the layout and furniture: front door on the left opening straight into the room, couch and coffee table in the center, hallway on the right."
+  },
+  {
+   "tag": "house",
+   "kind": "place",
+   "name": "the Boyfriend's living room",
+   "note": "Keep the layout and furniture: front door on the left, couch facing it, one table lamp, short hallway at the back ending in a bedroom door."
+  },
+  {
+   "tag": "pistol",
+   "kind": "prop",
+   "name": "the pistol",
+   "note": "Keep its shape and dull gray finish."
+  }
+ ],
+ "scenes": [
+  {
+   "name": "01 Red carpet",
+   "episode": 1,
+   "duration": 13,
+   "prompt": "[Core concept]\n13 seconds, vertical 9:16, two shots joined by a white flash. Present-day NeNe poses on a red carpet with a practiced smile. Her eyes drift away from the cameras while the smile stays fixed. A flash whites out the frame and leaves only her eyes, tired and far away.\n\n[Subjects and space]\nNeNe stands alone in the center of a red carpet at night. A plain dark backdrop with no lettering is behind her. Photographers stand behind a rope line in front of her and are seen only as blurred shapes and flashes.\n\n[Camera plan]\nA cinema camera on a stabilized rig at her eye level, long lens. Shot one is a single slow push from medium close-up to close-up; attention stays on her face. Shot two is an extreme close-up of her eyes in slow motion, camera still.\n\n[Shot progression]\n0.0–7.0 seconds\nMedium close-up of NeNe, centered, chin up, wide practiced smile. The camera pushes in slowly and steadily. At 4.0 seconds her eyes drift from the cameras to a point past them; the smile does not change. The push arrives at a close-up at 7.0 seconds.\n\n7.0–8.0 seconds\nA single flash fires directly in front of her and the whole frame goes white. The frame stays white for this second.\n\n8.0–13.0 seconds\nCut out of the white to an extreme close-up of NeNe's eyes, slow motion. Small flashes reflect in them. She blinks once at 10.0 seconds. The smile is out of frame. The shot stays on her eyes to the end.\n\n[Sound and text]\nAmbience: camera shutters and a crowd calling out, from 0.0 to 7.0 seconds. At 7.0 seconds one loud flash pop, then all ambience cuts out. From 8.0 seconds, near silence. No music, no dialogue.\n\n[Global visuals]\nLive-action, present day. Glossy and bright: hard white flashes against a dark night background, saturated red carpet, clean image with no film grain. Very shallow depth of field. No subtitles, captions or narration.\n\n[Key constraints]\nOne NeNe. Two shots only, joined by the white flash at 7.0 seconds. The backdrop carries no logos or lettering.",
+   "voiceover": "0.0–7.0 s: Funny how life works, ain't it? Everybody knows how I became famous, nobody knows what it cost me.\n8.0–13.0 s: The first acting job I ever had was pretending the man I loved wasn't hurting me.",
+   "refs": [
+    "nene_now"
+   ],
+   "notes": {
+    "nene_now": "Outfit: a formal floor-length gown and statement earrings."
+   },
+   "exclude": [
+    "nene"
+   ]
+  },
+  {
+   "name": "02 Birthday",
+   "episode": 1,
+   "duration": 7,
+   "prompt": "[Core concept]\n7 seconds, vertical 9:16, three shots. NeNe and the Boyfriend laugh together over a birthday cake. His laugh drains away. He lashes out, she flinches back, and the candles go out.\n\n[Subjects and space]\nA small kitchen table against a wall at night. NeNe sits on the left and the Boyfriend on the right, side by side, facing the camera. One birthday cake with lit candles is on the table in front of them. The cake's icing reads \"HAPPY BIRTHDAY\".\n\n[Camera plan]\nA cinema camera at seated eye level. Shots one and two are steady. Shot three is handheld, and the operator jolts only when the Boyfriend's arm moves.\n\n[Shot progression]\n0.0–3.0 seconds\nTight two-shot. NeNe and the Boyfriend lean together over the cake, both laughing. His left arm rests along the back of her chair. The candles glow in the lower foreground.\n\n3.0–5.0 seconds\nCut to a close-up of the Boyfriend. His laugh drains away, his jaw sets, his eyes go flat. He turns his head slowly toward NeNe.\n\n5.0–7.0 seconds\nCut to a handheld close-up of NeNe, her smile still fading. At 5.5 seconds the Boyfriend's right arm sweeps across the lower frame. NeNe flinches back hard and her chair slides. The motion blows the candles out and the frame drops into near darkness with only her outline visible.\n\n[Sound and text]\nTheir laughter, slightly muffled, from 0.0 to 3.0 seconds, then it stops. Quiet room tone from 3.0 seconds. At 5.5 seconds a chair scrapes on the floor. No music, no dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Lit almost entirely by the candles: warm, flickering light on faces against a dark kitchen. No subtitles, captions or narration.\n\n[Key constraints]\nOne cake, lit until 5.5 seconds and dark after. Three shots, cuts at 3.0 and 5.0 seconds. The only legible text is \"HAPPY BIRTHDAY\" on the cake. No blow lands on screen; only the sweep of the arm and her flinch are shown.",
+   "voiceover": "0.0–3.0 s: He was a true Jekyll and Hyde, my first true love one minute,\n3.0–5.0 s: my nightmare the next.",
+   "refs": [
+    "nene",
+    "boyfriend"
+   ],
+   "notes": {
+    "nene": "Outfit: a simple blouse and gold hoop earrings.",
+    "boyfriend": "Outfit: a button-up shirt."
+   },
+   "exclude": []
+  },
+  {
+   "name": "03 Nightclub",
+   "episode": 1,
+   "duration": 10,
+   "prompt": "[Core concept]\n10 seconds, vertical 9:16, two shots. At a nightclub bar the Boyfriend grips NeNe's hand. A stranger offers her a drink and she turns on him loudly until he backs away. The Boyfriend smirks, and NeNe's anger drops into exhaustion.\n\n[Subjects and space]\nA crowded nightclub at night with colored light and haze. NeNe stands at the bar in the center of the frame. The Boyfriend stands close behind her on the right, his right hand closed over her left hand on the bar top. One stranger, a man holding one drink, approaches from the left.\n\n[Camera plan]\nA cinema camera, handheld with slight breathing, at chest height. Shot one is a close-up on the hands. Shot two is a medium shot that ends with a focus shift from the Boyfriend in the background to NeNe in the foreground; the camera does not move for the focus shift.\n\n[Shot progression]\n0.0–3.0 seconds\nClose-up on the bar top. The Boyfriend's right hand is closed over NeNe's left hand. His grip tightens and her fingertips turn pale. She does not pull away. Colored light pulses across their hands.\n\n3.0–10.0 seconds\nCut to a medium shot, their hands still joined at the bottom of the frame. The stranger enters from the left holding the drink out in his right hand. NeNe turns her head, then her body toward him, raises her free right hand, points at him and shouts; her words are lost under the music. The stranger stops, lifts both hands with the drink still in one, and steps backward out of the left of the frame by 7.0 seconds. Meanwhile the Boyfriend watches over her shoulder without moving. From 7.0 seconds the focus is on the Boyfriend, who squares his shoulders and smirks. At 8.0 seconds the focus shifts to NeNe: she lowers her right hand, the anger drains from her face and her eyes drop to the bar.\n\n[Sound and text]\nClub music with heavy bass throughout, fading to a dull thump from 8.0 seconds. NeNe's shouting is visible but not audible. No dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Magenta and blue club light through haze, deep shadows. No subtitles, captions or narration.\n\n[Key constraints]\nOne stranger, one drink. Two shots, one cut at 3.0 seconds. The Boyfriend's hand stays on NeNe's hand for the whole scene. No legible lettering on signs, bottles or clothing.",
+   "voiceover": "0.0–3.0 s: After a while, though, staying with him wasn't as much about being in love\n3.0–7.0 s: as it was about being too scared to leave.",
+   "refs": [
+    "nene",
+    "boyfriend"
+   ],
+   "notes": {
+    "nene": "Outfit: a black going-out dress and gold hoop earrings.",
+    "boyfriend": "Outfit: black bomber jacket over a white T-shirt."
+   },
+   "exclude": []
+  },
+  {
+   "name": "04a The gathering",
+   "episode": 1,
+   "duration": 5,
+   "prompt": "[Core concept]\n5 seconds, vertical 9:16, one continuous shot. Friends relax at a small get-together in NeNe's condo. NeNe passes behind the couch, squeezes Eureka's shoulder and walks off down the hallway.\n\n[Subjects and space]\nThe condo living room at night, lamps on. Genesis sits on the left of the couch and Eureka beside her on the right. About ten other guests in their twenties sit and stand in the background. Drinks are on the coffee table and overnight bags line the right wall. One party flyer lies face up on the coffee table and reads \"FREAKNIK\" in bold capitals. NeNe starts out of frame on the right.\n\n[Camera plan]\nA handheld cinema camera at seated eye level, panning slowly from left to right across the couch with a gentle natural sway. Attention starts on Genesis and Eureka and moves to NeNe when she enters.\n\n[Shot progression]\n0.0–5.0 seconds\nMedium shot. Genesis is mid-story, gesturing with a cup in her right hand. Eureka laughs and leans into Genesis's shoulder. The flyer is visible on the coffee table in the lower foreground. At 3.0 seconds NeNe enters from the right and crosses behind the couch, squeezing Eureka's shoulder with her left hand as she passes. Eureka glances up and smiles. NeNe keeps walking away from the camera into the hallway and is still walking when the shot ends.\n\n[Sound and text]\n1990s-style R&B from a stereo at a moderate level, with overlapping chatter and laughter over it. No distinct dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Warm golden lamp light and soft shadows; the most comfortable scene in the film. No subtitles, captions or narration.\n\n[Key constraints]\nOne continuous shot with no cuts. One flyer, and its text \"FREAKNIK\" is the only legible lettering. NeNe wears the white T-shirt here, not the red top.",
+   "voiceover": "0.0–5.0 s: My final straw came the weekend Freaknik was popping in Atlanta.\nEdit note: Add name captions for Genesis and Eureka in the edit.",
+   "refs": [
+    "nene",
+    "genesis",
+    "eureka",
+    "condo"
+   ],
+   "notes": {
+    "nene": "Outfit: a plain white T-shirt and jeans.",
+    "genesis": "Outfit: denim jacket.",
+    "eureka": "Outfit: yellow top."
+   },
+   "exclude": []
+  },
+  {
+   "name": "04b-1 The banging",
+   "episode": 1,
+   "duration": 12,
+   "prompt": "[Core concept]\n12 seconds, vertical 9:16, four shots. NeNe is changing in the back bedroom when banging starts at the front door. Genesis comes to warn her. The Boyfriend shouts from outside. NeNe waves at the guests to keep the door shut, and nobody moves.\n\n[Subjects and space]\nThe back bedroom of the condo: a dresser with a mirror facing the open doorway, one bedside lamp. Then the hallway looking toward the living room, where the guests sit. NeNe, Genesis and the guests are the only people seen; the Boyfriend is heard, not seen.\n\n[Camera plan]\nA cinema camera. Shots one, two and four are handheld; shot three is fixed on a tripod. Attention stays on NeNe's face and hands.\n\n[Shot progression]\n0.0–3.0 seconds\nMedium close-up from behind NeNe's right shoulder as she faces the dresser mirror, so her reflection faces the camera. She pulls the red top down over her head with both hands and straightens the hem, relaxed. At 2.0 seconds a faint thud sounds under the music; she does not react.\n\n3.0–6.0 seconds\nCut to a close-up of NeNe's reflection. A second thud, then kicking. Her hands stop at the hem and she goes still. At 4.0 seconds Genesis steps into the doorway in the mirror behind her, on the left, wide-eyed, one hand on the door frame, and tilts her head toward the front of the condo. NeNe meets her eyes in the mirror.\n\n6.0–9.0 seconds\nCut to a fixed close-up of NeNe, now facing the camera, her right hand gripping the edge of the dresser at the bottom of the frame. The Boyfriend shouts from off screen. NeNe flinches at her name.\n\n9.0–12.0 seconds\nCut to a medium shot from the hallway, looking toward the living room. NeNe leans out of the bedroom doorway on the right and waves her left hand hard at the guests, palm down. The guests look at each other and nobody moves. At 11.0 seconds a guest beside the stereo switches the music off.\n\n[Sound and text]\nParty music through the wall from 0.0 to 11.0 seconds, lower from 3.0 seconds. Banging and kicking on a door from 2.0 seconds, growing louder, and continuing alone after 11.0 seconds. Dialogue, 6.5 to 8.5 seconds, the Boyfriend, off screen, shouting through a closed door: \"NeNe! Open this damn door!\"\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. One warm bedside lamp in the bedroom with the rest in shadow; warm lamps in the living room. No subtitles, captions or narration.\n\n[Key constraints]\nFour shots, cuts at 3.0, 6.0 and 9.0 seconds. The Boyfriend never appears. NeNe wears the red top from the first frame onward. No legible lettering.",
+   "voiceover": "",
+   "refs": [
+    "nene",
+    "genesis",
+    "condo"
+   ],
+   "notes": {
+    "nene": "Outfit: a fitted red top, jeans and gold hoop earrings.",
+    "genesis": "Outfit: denim jacket."
+   },
+   "exclude": [
+    "boyfriend"
+   ]
+  },
+  {
+   "name": "04b-2 The gun",
+   "episode": 1,
+   "duration": 12,
+   "prompt": "[Core concept]\n12 seconds, vertical 9:16, three shots. The front door shakes under blows from outside. An unseen person's hand turns the deadbolt. The Boyfriend walks in with a pistol drawn, and NeNe sees him.\n\n[Subjects and space]\nThe condo living room seen from inside, facing the front door. The guests stand silent at the edges of the room. NeNe stands at the mouth of the hallway on the right. One pistol.\n\n[Camera plan]\nA cinema camera, fixed for all three shots: a macro close-up of the lock, a low wide-angle view from near the floor facing the door, and a tight close-up of NeNe.\n\n[Shot progression]\n0.0–5.0 seconds\nExtreme close-up of the deadbolt, the door filling the frame. The door jolts in its frame with each blow. At 3.0 seconds one hand reaches in from the left edge of the frame; only the hand and wrist are seen. At 3.5 seconds the fingers turn the deadbolt and the banging stops.\n\n5.0–10.0 seconds\nCut to the low angle facing the door. The door swings inward to the left and a strip of cold streetlight falls across the floor. At 6.0 seconds the pistol enters the frame first, in sharp focus, in the Boyfriend's right hand at chest height. At 7.0 seconds he steps through behind it and stops just inside the doorway, looking across the room from left to right. The guests at the edges of the frame freeze.\n\n10.0–11.5 seconds\nCut to a close-up of NeNe at the mouth of the hallway. Her eyes are locked on the pistol and her lips are parted.\n\n11.5–12.0 seconds\nBlack frame.\n\n[Sound and text]\nBanging on the door from 0.0 to 3.5 seconds. A lock click at 3.5 seconds. Door hinges at 5.0 seconds. One sharp intake of breath from NeNe at 10.0 seconds. Silence from 10.5 seconds. No music, no dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Warm lamp light inside; a cold strip of streetlight enters when the door opens. No subtitles, captions or narration.\n\n[Key constraints]\nOne pistol, always in the Boyfriend's right hand. The person who turns the lock is never shown beyond the hand and wrist. Cuts at 5.0 and 10.0 seconds, black from 11.5 seconds. The pistol is not fired.",
+   "voiceover": "0.0–5.0 s: Well, I don't know to this day who let his crazy ass in, but somebody opened the door,\n5.0–10.0 s: and in walks this fool with his pistol drawn.",
+   "refs": [
+    "boyfriend",
+    "pistol",
+    "nene",
+    "condo"
+   ],
+   "notes": {
+    "boyfriend": "Outfit: black bomber jacket over a white T-shirt.",
+    "pistol": "It is always in the Boyfriend's right hand.",
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings."
+   },
+   "exclude": []
+  },
+  {
+   "name": "05 The gun in the room",
+   "episode": 2,
+   "duration": 14,
+   "prompt": "[Core concept]\n14 seconds, vertical 9:16, four shots. NeNe pleads with the Boyfriend to put the gun away. He sweeps the pistol across the room and the guests back against the walls. Genesis and Eureka freeze. He pulls NeNe out by the arm and the door closes on her.\n\n[Subjects and space]\nThe condo living room, music off. The Boyfriend stands just inside the open front door on the left. NeNe stands at the mouth of the hallway on the right. The guests are between them; Genesis and Eureka stand together against the back wall, Genesis on the left. One pistol. One glass stands on the coffee table.\n\n[Camera plan]\nA handheld cinema camera working close to the faces. The operator reacts to events: a small recoil when the pistol sweeps, steadier on Genesis and Eureka. Attention goes to NeNe, then the pistol, then the two friends, then the door.\n\n[Shot progression]\n0.0–4.0 seconds\nClose-up of NeNe. Tears run down both cheeks. She holds both hands out in front of her, palms toward the Boyfriend, fingers spread, and pleads; her words are muffled. At 3.0 seconds she takes one small step backward.\n\n4.0–7.0 seconds\nCut to a shot over NeNe's right shoulder. The Boyfriend faces her and swings the pistol in one slow arc from left to right across the room. As it passes them the guests step back against the walls. At 6.0 seconds the glass on the coffee table tips over and spills. The pistol returns to point at NeNe.\n\n7.0–11.0 seconds\nCut to a tight two-shot of Genesis and Eureka against the wall. Genesis has her right hand over her mouth. Eureka grips Genesis's left arm with both hands. Their eyes follow something moving across the room from right to left. Neither moves.\n\n11.0–14.0 seconds\nCut to Genesis's point of view, facing the front door. The Boyfriend has NeNe's left upper arm in his left hand and pulls her backward through the doorway. At 12.5 seconds NeNe twists and looks back into the room, straight at the camera. At 13.5 seconds he pulls the door shut from outside and it slams.\n\n[Sound and text]\nA low drone throughout. NeNe's pleading, muffled and indistinct, from 0.0 to 4.0 seconds. Feet shuffling from 4.0 seconds; a glass tipping at 6.0 seconds. A door slam at 13.5 seconds. No clear dialogue, no music.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. The same lamps as the party scene, now harsh and drained of warmth. No subtitles, captions or narration.\n\n[Key constraints]\nOne pistol, in the Boyfriend's right hand; he holds NeNe with his left. One glass tips, once. Four shots, cuts at 4.0, 7.0 and 11.0 seconds. The pistol is not fired and nobody is struck.",
+   "voiceover": "7.0–11.0 s: And nobody in that room dared stop him from taking me away.",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "pistol",
+    "genesis",
+    "eureka",
+    "condo"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "Outfit: black bomber jacket over a white T-shirt.",
+    "pistol": "It is always in the Boyfriend's right hand.",
+    "genesis": "Outfit: denim jacket.",
+    "eureka": "Outfit: yellow top."
+   },
+   "exclude": []
+  },
+  {
+   "name": "06 The drive",
+   "episode": 2,
+   "duration": 6,
+   "prompt": "[Core concept]\n6 seconds, vertical 9:16, one continuous shot. NeNe sits rigid in the passenger seat of a speeding car while the Boyfriend, out of frame, drives and shouts with a pistol pointed at her. The car swerves, then brakes hard outside his house.\n\n[Subjects and space]\nThe inside of a 1980s sedan with a cloth interior, at night, on empty residential streets. NeNe is in the passenger seat on the left of the frame, pressed against her door. At the right edge of the frame the Boyfriend's right hand holds the pistol, pointed toward her.\n\n[Camera plan]\nA cinema camera fixed to the dashboard, facing NeNe. It shakes and jolts only with the car: a lurch at the swerve and a forward surge at the brake. Attention stays on her face.\n\n[Shot progression]\n0.0–6.0 seconds\nTight shot of NeNe staring straight ahead. Bands of orange streetlight sweep across her face from top to bottom. At 2.0 seconds the car swerves; her left hand shoots out and braces flat on the dashboard at the bottom of the frame, and her lips move in a whisper. At 4.0 seconds the car brakes hard; she rocks forward against her braced arm, then back. At 5.0 seconds the engine stops and the streetlight bands stop moving.\n\n[Sound and text]\nEngine and tires throughout until 5.0 seconds. The Boyfriend's shouting, muffled and wordless, from 0.0 to 4.0 seconds. Tire squeal at 4.0 seconds. Quiet from 5.0 seconds, with only NeNe's breathing. A low drone under everything. No clear dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. A dark cabin with bands of orange sodium streetlight. No subtitles, captions or narration.\n\n[Key constraints]\nOne continuous shot with no cuts. The Boyfriend's face never enters the frame. One pistol. No readable dashboard displays or street signs.",
+   "voiceover": "",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "pistol"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "In this scene only his right hand and black jacket sleeve are used; his face is not shown.",
+    "pistol": "It is always in the Boyfriend's right hand."
+   },
+   "exclude": []
+  },
+  {
+   "name": "07 His front door",
+   "episode": 2,
+   "duration": 11,
+   "prompt": "[Core concept]\n11 seconds, vertical 9:16, three shots. The Boyfriend drags NeNe out of the car and marches her up the path to his house. The front door fills her view. At the threshold she shuts her eyes.\n\n[Subjects and space]\nThe driveway and front step of a small single-story house at night. One porch light is above a plain front door, with a short concrete path leading to it. The 1980s sedan is at the curb, passenger side toward the sidewalk. NeNe, the Boyfriend, one pistol.\n\n[Camera plan]\nA cinema camera. Shot one is handheld from the sidewalk. Shot two is NeNe's point of view moving forward up the path at walking pace with a slight jolt on each step, ending with the door filling the frame. Shot three is fixed, from inside the doorway looking out at her.\n\n[Shot progression]\n0.0–3.0 seconds\nMedium shot from the sidewalk. The Boyfriend comes around the front of the car from the right, the pistol in his right hand. At 1.0 second he pulls the passenger door open with his left hand, takes NeNe's left arm and pulls her out. She stumbles onto the driveway. The car door stays open.\n\n3.0–9.0 seconds\nCut to NeNe's point of view facing the house. The front door is centered under the porch light. The view travels forward up the path and the door grows steadily until it fills the frame at 9.0 seconds. Nothing else moves.\n\n9.0–11.0 seconds\nCut to a close-up of NeNe from inside the doorway, the porch light above and behind her. The Boyfriend's left hand is on her arm at the lower right of the frame. She looks into the dark house. At 10.0 seconds she shuts her eyes.\n\n[Sound and text]\nA car door at 1.0 second and shoes scraping on concrete to 3.0 seconds. Slow footsteps from 3.0 to 9.0 seconds. Near silence from 9.0 seconds. No music, no dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Near darkness with one pool of yellow porch light and orange streetlight behind. No subtitles, captions or narration.\n\n[Key constraints]\nThree shots, cuts at 3.0 and 9.0 seconds. One pistol, in his right hand; he holds her with his left. No house number or license plate lettering.",
+   "voiceover": "3.0–9.0 s: I knew that once I went through that door, I would be taking my last breath.\n9.0–11.0 s: He was going to kill me for sure.",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "pistol"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "Outfit: black bomber jacket over a white T-shirt.",
+    "pistol": "It is always in the Boyfriend's right hand."
+   },
+   "exclude": []
+  },
+  {
+   "name": "08 His living room",
+   "episode": 2,
+   "duration": 12,
+   "prompt": "[Core concept]\n12 seconds, vertical 9:16, five shots. The Boyfriend shoves NeNe into his living room and locks the door. To calm him she deliberately softens her face and lays a hand on his chest. He leads her down the hallway and the bedroom door closes. Nothing beyond the door is shown or heard.\n\n[Subjects and space]\nThe Boyfriend's living room at night, lit by one table lamp. NeNe, the Boyfriend, one pistol hanging at his right side.\n\n[Camera plan]\nA cinema camera. Two fixed macro inserts with very shallow focus, one long close-up of NeNe, and a fixed wide shot looking down the hallway. Attention moves from the pistol to his eyes to her face.\n\n[Shot progression]\n0.0–2.0 seconds\nMedium shot from across the room. The Boyfriend shoves NeNe in through the front door on the left. She catches herself with both hands on the arm of the couch. At 1.5 seconds he turns the deadbolt behind him with his left hand.\n\n2.0–4.0 seconds\nCut to an extreme close-up of the pistol hanging at his right side under the lamp. His finger rests along the frame of the pistol and does not move.\n\n4.0–6.0 seconds\nCut to an extreme close-up of the Boyfriend's eyes, fixed on NeNe. At 5.0 seconds he blinks once, slowly.\n\n6.0–10.0 seconds\nCut to a close-up of NeNe straightening up from the couch and turning to face him. She swallows. At 7.0 seconds she deliberately softens her face: her brow relaxes and her mouth forms a small smile that does not reach her eyes. At 8.0 seconds she raises her shaking right hand and lays it flat on his chest at the bottom of the frame.\n\n10.0–12.0 seconds\nCut to a fixed wide shot looking down the hallway. The Boyfriend walks away from the camera, leading NeNe by the wrist with his left hand. They enter the bedroom at the end of the hall. At 11.5 seconds the door closes. The shot ends on the closed door.\n\n[Sound and text]\nA deadbolt at 1.5 seconds. One low sustained musical note from 2.0 to 11.5 seconds, stopping when the door closes. Silence from 11.5 seconds. No dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. One hard tungsten lamp, the rest of the room in shadow. No subtitles, captions or narration.\n\n[Key constraints]\nFive shots, cuts at 2.0, 4.0, 6.0 and 10.0 seconds. The scene ends on a closed door; nothing inside the bedroom is shown or heard. One pistol, not raised or fired.",
+   "voiceover": "Edit note: Cut to black in the edit at 12.0 seconds.",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "pistol",
+    "house"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "Outfit: black bomber jacket over a white T-shirt. His eyes are bloodshot.",
+    "pistol": "It is always in the Boyfriend's right hand."
+   },
+   "exclude": []
+  },
+  {
+   "name": "09 The knock",
+   "episode": 2,
+   "duration": 10,
+   "prompt": "[Core concept]\n10 seconds, vertical 9:16, three shots. Later the same night, NeNe sits rigid on the couch with the Boyfriend standing over her. Three knocks hit the front door and both of them jump. An officer shouts from outside. NeNe's eyes slide to the door.\n\n[Subjects and space]\nThe same living room, same table lamp. NeNe sits on the couch facing the camera, hands clamped between her knees. The Boyfriend stands behind the couch with the pistol in his right hand at his side. The front door is off screen to the left in the first shot. No officer is seen.\n\n[Camera plan]\nA cinema camera, fixed for all three shots, so the only movement is the actors'. Shot one stacks NeNe in the lower half of the frame and the Boyfriend in the upper half.\n\n[Shot progression]\n0.0–6.0 seconds\nThe picture fades up from black over the first second. NeNe and the Boyfriend are still; he stares at the back of her head. At 4.0 seconds three hard knocks land on the front door. NeNe's shoulders jump. The Boyfriend's head snaps to the left and the pistol comes up a few inches.\n\n6.0–8.0 seconds\nCut to a close-up of the front door from inside. Red and blue light pulses at the edge of the curtain beside it. An officer shouts from outside. At 7.5 seconds the door shakes with one more knock.\n\n8.0–9.5 seconds\nCut to a close-up of NeNe. Her head stays still, facing forward. Only her eyes move, sliding to the left toward the door. Red and blue light flickers faintly on her cheek.\n\n9.5–10.0 seconds\nBlack frame.\n\n[Sound and text]\nA clock ticking from 0.0 to 4.0 seconds. Three hard knocks at 4.0 seconds. Police radio static from 6.0 seconds to the end, continuing over the black frame. Dialogue, 6.5 to 7.5 seconds, an officer, off screen, loud and flat: \"Open up!\" One knock at 7.5 seconds. No music.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. The same single tungsten lamp; red and blue police light at the curtain edge from 6.0 seconds. No subtitles, captions or narration.\n\n[Key constraints]\nThree shots, cuts at 6.0 and 8.0 seconds, black from 9.5 seconds. Exactly three knocks at 4.0 seconds and one at 7.5 seconds. The officer is never seen. The Boyfriend wears no jacket.",
+   "voiceover": "",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "pistol",
+    "house"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings; her hair is slightly disordered.",
+    "boyfriend": "Outfit: white T-shirt only, jacket off.",
+    "pistol": "It is always in the Boyfriend's right hand."
+   },
+   "exclude": []
+  },
+  {
+   "name": "10-1 The accusation",
+   "episode": 3,
+   "duration": 13,
+   "prompt": "[Core concept]\n13 seconds, vertical 9:16, five shots. With police knocking, the Boyfriend turns on NeNe, sure she called them. She shows her empty hands. A brief cut to the condo shows Genesis on the phone with Eureka beside her. The Boyfriend says he will be locked up if he opens the door.\n\n[Subjects and space]\nThe Boyfriend's living room: NeNe on the couch, the Boyfriend standing between her and the front door on the left, pistol in his right hand. In the third shot only, the condo living room: Genesis on the left holding a corded house phone, Eureka on the right.\n\n[Camera plan]\nA handheld cinema camera in tight close-ups for the living room, steadier for the condo insert. Attention alternates between his face and hers.\n\n[Shot progression]\n0.0–3.0 seconds\nClose-up of the Boyfriend turning from the door on the left to face NeNe, furious. The pistol rises into the bottom of the frame.\n\n3.0–5.0 seconds\nCut to a medium close-up of NeNe on the couch. She raises both empty hands to shoulder height, palms out, and shakes her head.\n\n5.0–7.0 seconds\nCut to the condo living room. Genesis holds the corded phone to her ear with her right hand and speaks urgently; her words are not heard. Eureka stands close, gripping Genesis's free arm.\n\n7.0–9.0 seconds\nCut back to the same medium close-up of NeNe, hands still raised. She lowers them slowly to her lap without taking her eyes off the Boyfriend.\n\n9.0–13.0 seconds\nCut to a close-up of the Boyfriend, sweat at his hairline. His eyes go to the door, then back to NeNe, and he speaks.\n\n[Sound and text]\nKnocking on the front door at 1.0, 4.0 and 8.0 seconds. Police radio static, faint, throughout the living-room shots. Dialogue, 9.5 to 12.5 seconds, the Boyfriend, low and tense: \"If I open that door, they're gonna lock me up.\" No music.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. One hard tungsten lamp with red and blue police light pulsing at the curtain edge; the condo insert is in warm lamp light. No subtitles, captions or narration.\n\n[Key constraints]\nFive shots, cuts at 3.0, 5.0, 7.0 and 9.0 seconds. Only one line of dialogue. One pistol, not fired. The condo appears in the third shot only.",
+   "voiceover": "3.0–9.0 s: Turns out Genesis and Eureka called the cops and sent them to his house. Thank God.",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "pistol",
+    "house",
+    "genesis",
+    "eureka",
+    "condo"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "Outfit: white T-shirt only.",
+    "pistol": "It is always in the Boyfriend's right hand.",
+    "genesis": "Outfit: denim jacket.",
+    "eureka": "Outfit: yellow top."
+   },
+   "exclude": []
+  },
+  {
+   "name": "10-2 The lie",
+   "episode": 3,
+   "duration": 12,
+   "prompt": "[Core concept]\n12 seconds, vertical 9:16, three shots. NeNe calmly promises the Boyfriend she will tell the police it was a misunderstanding. He nods toward the door. She walks to it slowly and her hand closes on the knob.\n\n[Subjects and space]\nThe Boyfriend's living room. NeNe starts seated on the couch. The Boyfriend stands between her and the front door on the left.\n\n[Camera plan]\nA cinema camera. Two fixed close-ups, then a handheld shot that follows NeNe from behind at shoulder height as she walks, staying about three feet behind her and stopping when she stops.\n\n[Shot progression]\n0.0–5.0 seconds\nClose-up of NeNe, calm on the surface, her eyes steady on the Boyfriend. She speaks, and gives one small nod as she finishes.\n\n5.0–8.0 seconds\nCut to a close-up of the Boyfriend weighing it, his jaw working. At 7.0 seconds he gives one short nod toward the door.\n\n8.0–12.0 seconds\nCut to the following shot behind NeNe. She stands from the couch and walks toward the front door at a slow, measured pace, shoulders stiff. At 10.5 seconds she reaches the door and breathes in. Her trembling right hand closes on the knob. At 11.5 seconds the latch releases. The shot ends before the door opens.\n\n[Sound and text]\nDialogue, 0.5 to 4.5 seconds, NeNe, soft and even: \"No, baby. I'll tell them it was all a misunderstanding. I promise.\" Knocking at 5.0 seconds, then none after 7.0 seconds. Footsteps from 8.0 seconds. One breath at 10.5 seconds. A soft metallic click at 11.5 seconds. No music.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. One hard tungsten lamp with red and blue police light pulsing at the curtain edge. No subtitles, captions or narration.\n\n[Key constraints]\nThree shots, cuts at 5.0 and 8.0 seconds. Only one line of dialogue. The door stays closed for the whole scene.",
+   "voiceover": "8.0–11.5 s: I tried not to run to that door, to play it cool.",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "house"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "Outfit: white T-shirt only."
+   },
+   "exclude": []
+  },
+  {
+   "name": "11 He took me at gunpoint",
+   "episode": 3,
+   "duration": 8,
+   "prompt": "[Core concept]\n8 seconds, vertical 9:16, three shots. NeNe opens the front door, meets the officer's eyes, and the truth bursts out of her. She stands breathing hard while the Boyfriend, behind her, realizes what she has done.\n\n[Subjects and space]\nThe front doorway of the Boyfriend's house at night, seen from outside. NeNe stands in the doorway. One police officer in an early-1990s dark blue uniform stands on the step with his back to the camera. The Boyfriend stands a few feet behind NeNe in the dim room.\n\n[Camera plan]\nA cinema camera, fixed for all three shots. Shot one looks over the officer's right shoulder at the door. Shallow depth of field keeps the background soft.\n\n[Shot progression]\n0.0–2.0 seconds\nOver the officer's right shoulder. The door opens inward quickly. NeNe stands in the doorway and her eyes lock on the officer's.\n\n2.0–6.0 seconds\nCut to a close-up of NeNe. The calm breaks all at once and she speaks. From 4.0 seconds she says nothing more; her chest heaves and her eyes stay on the officer. She does not look back.\n\n6.0–8.0 seconds\nCut to a close-up of the Boyfriend in the dim room, his face going slack as he realizes.\n\n[Sound and text]\nThe door opening at 0.0 seconds. Dialogue, 2.5 to 4.0 seconds, NeNe, bursting out: \"He took me at gunpoint!\" Complete silence from 4.0 to 7.5 seconds. Boots crossing the threshold at 7.5 seconds. No music at any point.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Yellow porch light on NeNe's face, red and blue police light on the edges of the frame, the room dim behind her. No subtitles, captions or narration.\n\n[Key constraints]\nThree shots, cuts at 2.0 and 6.0 seconds. Only one line of dialogue. One officer; his badge and name tag are not legible. No music.",
+   "voiceover": "",
+   "refs": [
+    "nene",
+    "boyfriend",
+    "house"
+   ],
+   "notes": {
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings.",
+    "boyfriend": "Outfit: white T-shirt only."
+   },
+   "exclude": []
+  },
+  {
+   "name": "12 The arrest",
+   "episode": 3,
+   "duration": 7,
+   "prompt": "[Core concept]\n7 seconds, vertical 9:16, two shots. The Boyfriend is handcuffed and walked to a patrol car. He looks back at NeNe, who stands in the doorway and does not look away.\n\n[Subjects and space]\nThe front step and path of the small single-story house at night. Two police officers in early-1990s dark blue uniforms. One white 1990s patrol sedan at the curb on the right, its front door reading \"ATLANTA POLICE\" in block capitals. NeNe stands in the doorway on the left with her arms wrapped around herself.\n\n[Camera plan]\nA cinema camera. Shot one is a fixed macro close-up of the wrists. Shot two is handheld, walking alongside the officers from the step toward the car, with NeNe out of focus in the background.\n\n[Shot progression]\n0.0–3.0 seconds\nExtreme close-up of the Boyfriend's wrists behind his back. One officer's hands close a pair of handcuffs on them; at 1.0 second the cuffs lock. The officer's hand takes his upper arm.\n\n3.0–7.0 seconds\nCut to a medium shot on the front path. The two officers walk the Boyfriend from the step on the left toward the patrol car on the right. At 5.0 seconds he twists to look back over his shoulder. NeNe, out of focus in the doorway, does not look away. One officer turns him forward again and they keep walking.\n\n[Sound and text]\nHandcuffs ratcheting at 1.0 second. Footsteps on concrete from 3.0 seconds. Police radio chatter, indistinct, throughout. No music, no dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Red and blue patrol lights wash across the house and faces, with the yellow porch light behind. No subtitles, captions or narration.\n\n[Key constraints]\nTwo shots, one cut at 3.0 seconds. Two officers, one patrol car, one pair of handcuffs. The only legible text is \"ATLANTA POLICE\" on the car door. No pistol appears.",
+   "voiceover": "0.0–7.0 s: He stayed in lockup for almost two weeks before his mother got him released on bond.\nEdit note: Optional caption to add in the edit: \"She was granted a restraining order.\"",
+   "refs": [
+    "boyfriend",
+    "nene"
+   ],
+   "notes": {
+    "boyfriend": "Outfit: white T-shirt only.",
+    "nene": "Outfit: fitted red top, jeans, gold hoop earrings."
+   },
+   "exclude": [
+    "pistol"
+   ]
+  },
+  {
+   "name": "13-1 Loading the truck",
+   "episode": 3,
+   "duration": 14,
+   "prompt": "[Core concept]\n14 seconds, vertical 9:16, three shots. Late at night NeNe and Genesis load a moving truck outside the condo while NeNe's young son waits in the cab. NeNe stops and looks over her left shoulder at the empty street.\n\n[Subjects and space]\nThe curb outside a two-story condo building, late at night, the street empty. One plain white rental moving truck with no lettering is parked with its cargo door open at the rear on the left and its cab light on at the right. One boy of about five sits in the cab's passenger seat, seen only from a distance. NeNe and Genesis carry taped cardboard boxes.\n\n[Camera plan]\nA cinema camera. Shot one is a fixed wide shot from across the street. Shots two and three are steady close-ups at the back of the truck with shallow depth of field.\n\n[Shot progression]\n0.0–3.0 seconds\nWide shot. NeNe and Genesis carry one box each from the building to the back of the truck. The boy sits still in the lit cab.\n\n3.0–9.0 seconds\nCut to a close-up of NeNe's hands lifting a taped box onto the truck bed and sliding it in. At 6.0 seconds Genesis passes behind her from right to left carrying another box. NeNe's hands rest flat on the box.\n\n9.0–14.0 seconds\nCut to a medium close-up of NeNe at the back of the truck. She stops, then turns her head and looks over her left shoulder at the empty street. The streetlight catches the left half of her face. She keeps looking.\n\n[Sound and text]\nCrickets throughout. A box sliding on metal at 4.0 seconds. Footsteps at 6.0 seconds. No music, no dialogue.\n\n[Global visuals]\nLive-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Orange streetlight, a pale cab light inside the truck, deep shadow between. No subtitles, captions or narration.\n\n[Key constraints]\nThree shots, cuts at 3.0 and 9.0 seconds. One truck with no logos or lettering. One child, seen only in the wide shot. NeNe looks over her left shoulder, not her right.",
+   "voiceover": "3.0–9.0 s: Still, when it came time to testify against him, I refused to cooperate—I just couldn't do it.\n9.0–14.0 s: I couldn't imagine being the one who sent my child's father to prison.",
+   "refs": [
+    "nene",
+    "genesis"
+   ],
+   "notes": {
+    "nene": "Outfit: gray sweatshirt and jeans, hair tied back, no earrings.",
+    "genesis": "Outfit: denim jacket."
+   },
+   "exclude": []
+  },
+  {
+   "name": "13-2 The match cut",
+   "episode": 3,
+   "duration": 10,
+   "prompt": "[Core concept]\n10 seconds, vertical 9:16, four shots. Young NeNe turns back to the truck, pulls the cargo door down, and looks over her left shoulder one more time. The head turn cuts to present-day NeNe finishing the same turn on the red carpet. A flash takes the frame to white, then black.\n\n[Subjects and space]\nThe back of the white rental truck at the curb, late at night, for the first three shots. For the last shot, the red carpet at night with a plain dark backdrop and photographers as blurred flashes. Young NeNe and present-day NeNe never share a frame.\n\n[Camera plan]\nA cinema camera. The third and fourth shots must match: the same close-up size, the same eye level, and the same head turn over the left shoulder, with the fourth shot picking up the turn at the point where the third leaves it.\n\n[Shot progression]\n0.0–3.0 seconds\nClose-up of young NeNe at the back of the truck, turning her head from over her left shoulder back toward the truck. She sets her jaw.\n\n3.0–6.0 seconds\nCut to a medium shot. NeNe pushes the last box in with both hands, reaches up and pulls the cargo door down; it closes at 4.5 seconds. From 5.0 seconds she stands still with her right hand on the door.\n\n6.0–8.0 seconds\nCut to a close-up of young NeNe. She turns her head slowly over her left shoulder. At 8.0 seconds her head is halfway through the turn, face in three-quarter profile, still moving.\n\n8.0–9.0 seconds\nMatch cut to present-day NeNe on the red carpet in the same close-up, her head at the same three-quarter angle and continuing the same turn over her left shoulder toward the photographers. She smiles.\n\n9.0–9.5 seconds\nA flash fires and the whole frame goes white.\n\n9.5–10.0 seconds\nBlack frame.\n\n[Sound and text]\nCrickets from 0.0 to 8.0 seconds. The cargo door rattling shut at 4.5 seconds, then one second of near silence from 5.0 seconds. At 8.0 seconds a red-carpet crowd and camera shutters start abruptly. One loud flash pop at 9.0 seconds, then silence. No music, no dialogue.\n\n[Global visuals]\nShots one to three: Live-action feature-film look set in early-1990s Atlanta. Fine film grain, shallow depth of field, muted color. Period accurate: no cell phones, no flat screens, 1990s clothes and cars. Orange streetlight, late night. Shot four: present day, glossy and bright, hard white flashes, saturated color, no film grain. No subtitles, captions or narration.\n\n[Key constraints]\nCuts at 3.0, 6.0 and 8.0 seconds. Both head turns go over the left shoulder. The truck and the backdrop carry no lettering.",
+   "voiceover": "0.0–3.0 s: And so he went free.\n6.0–8.0 s: And I just went.\nEdit note: If one clip cannot hold the match cut, generate 0.0–8.0 and 8.0–10.0 as two clips and join them in the edit.",
+   "refs": [
+    "nene",
+    "nene_now"
+   ],
+   "notes": {
+    "nene": "Outfit: gray sweatshirt and jeans, hair tied back, no earrings.",
+    "nene_now": "Outfit: the same formal gown and statement earrings as the opening red-carpet scene."
+   },
+   "exclude": []
+  }
+ ]
+}
