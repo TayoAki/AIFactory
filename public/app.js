@@ -299,11 +299,12 @@ function edDerived(force) {
   }
   // options under the prompt
   const idx = p.scenes.indexOf(s), prev = idx > 0 ? p.scenes[idx - 1] : null, hasShots = !!SH.splitShots(s.prompt), canUndo = (undo[s.id] || []).length;
-  if (sig('opts', [idx, prev && prev.name, s.continueFrom, hasShots, canUndo]) || force) {
+  const sq = SH.seqOf(s, p);
+  if (sig('opts', [idx, prev && prev.name, s.continueFrom, hasShots, canUndo, s.sequence, sq && sq.name]) || force) {
     $('#opts').innerHTML = (prev ? `<label title="Uses the last frame of the take you chose in the scene before, so the two clips join without a jump. Character photos are not sent with a scene that continues."><input type="checkbox" id="cont" ${s.continueFrom ? 'checked' : ''}> Start where "${esc(prev.name || 'the previous scene')}" ended</label>` : '')
-      + (hasShots ? '<button class="btn small" data-act="shots">Edit shots</button>' : '') + (canUndo ? '<button class="linkbtn" data-act="undo">Undo last change</button>' : '');
+      + `<button class="linkbtn" data-act="seq" title="A sequence gives every clip in it the same references, wardrobe, set and sound">${sq ? 'Sequence: ' + esc(sq.name) : 'Not in a sequence'}</button>` + (hasShots ? '<button class="btn small" data-act="shots">Edit shots</button>' : '') + (canUndo ? '<button class="linkbtn" data-act="undo">Undo last change</button>' : '');
   }
-  const n = r.prompt.length, cEl = $('#count'); cEl.textContent = `${n.toLocaleString()} / 15,000 characters sent`; cEl.classList.toggle('over', n > 15000);
+  const n = r.prompt.length, cEl = $('#count'); cEl.textContent = `${n.toLocaleString()} / 20,000 characters sent`; cEl.classList.toggle('over', n > 20000);
   const tl = r.timeline, strip = $('#tl'), d = Number(s.duration) || 0;
   if (tl.segments.length) {
     const span = Math.max(d, tl.end, 0.1); strip.hidden = false;
@@ -366,7 +367,7 @@ function previewScene(s) {
     <div class="sentmedia">${pics.join('') || '<span class="mini">No files are sent with this scene.</span>'}</div>
     ${errors.map((x) => `<div class="err">${esc(x)}</div>`).join('')}${warnings.map((x) => `<div class="warnt">${esc(x)}</div>`).join('')}
     <pre class="sent">${esc(r.prompt) || '(no prompt)'}</pre>
-    <p class="mini">The lines at the top were written for you from the names and photos on the right. ${r.prompt.length.toLocaleString()} of 15,000 characters.</p>`, null, true);
+    <p class="mini">The lines at the top were written for you from the names and photos on the right. ${r.prompt.length.toLocaleString()} of 20,000 characters.</p>`, null, true);
 }
 async function refineScene(s) {
   if (!String(s.prompt || '').trim()) return toast('Write a sentence or two about what happens first, then Refine can shape it.');
@@ -428,6 +429,7 @@ $('#editor').addEventListener('click', async (e) => {
     else if (a === 'preview') previewScene(s);
     else if (a === 'refine') refineScene(s);
     else if (a === 'shots') editShots(s);
+    else if (a === 'seq') openSequences(s.sequence, s.id);
     else if (a === 'undo') undoPrompt(s);
     else if (a === 'fix') { const f = R(s).fixes[+b.dataset.i]; if (f && f.type === 'duration') { patchScene(s, { duration: f.value }); $('#editor [data-f=duration]').value = f.value; } }
     else if (a === 'q-both') patchScene(s, { asked: s.asked.concat(b.dataset.a) });
@@ -854,6 +856,84 @@ function openPlanner(preText, preMode, opts) {
   first(); d.showModal(); if (opts.auto && text.trim()) $('[data-pl=plan]').click();
 }
 $('#startfrom').onclick = () => openPlanner();
+
+// ---------- sequences: scenes in one place and time, given the same references, wardrobe, set and sound ----------
+const LOOK_HINT = { person: 'What they wear here, e.g. gray button-down shirt, dark jeans, gold watch', place: 'What to keep, e.g. the bed on the right, the nightstand with the lamp', prop: 'How it looks here, e.g. folded in four, creased' };
+const ALWAYS_PRESET = 'Photorealistic, with natural skin texture and visible pores. No beauty filter and no airbrushed skin.\nNo background music, subtitles or captions.';
+async function openSequences(focusId, sceneId) {
+  const d = $('#dlg'), ai = S.config.refineEngine === 'ai'; let note = '', sure = '', working = '';
+  try { await flush(); } catch (e) { return showError(e); }
+  const P = () => S.project, first = (id) => P().scenes.findIndex((s) => s.sequence === id);
+  const ids = () => Object.keys(P().sequences).sort((x, y) => (first(x) < 0 ? 1e9 : first(x)) - (first(y) < 0 ? 1e9 : first(y)));
+  const scenesOf = (id) => P().scenes.filter((s) => s.sequence === id), secs = (list) => list.reduce((n, s) => n + (Number(s.duration) || 0), 0);
+  let cur = focusId && P().sequences[focusId] ? focusId : ids()[0] || null;
+  // neighbouring scenes of the sequence packed into clips of 30 seconds or less
+  const packs = (id) => { const out = []; let g = []; const all = P().scenes; for (const s of scenesOf(id)) { const last = g[g.length - 1]; if (last && all.indexOf(s) === all.indexOf(last) + 1 && secs(g) + Number(s.duration) <= 30) g.push(s); else { if (g.length > 1) out.push(g); g = [s]; } } if (g.length > 1) out.push(g); return out; };
+  const left = () => `<div class="h">Sequences</div>${ids().map((id) => { const l = scenesOf(id); return `<button class="sq ${id === cur ? 'on' : ''}" data-sq="pick" data-id="${id}"><b>${esc(P().sequences[id].name)}</b><small>${plural(l.length, 'scene')} · ${secs(l)} s</small></button>`; }).join('') || '<p class="mini" style="padding:8px 10px">None yet. A sequence is a run of scenes in one place and time.</p>'}
+    <div class="sqacts"><button class="btn small" data-sq="new">+ New sequence</button><button class="btn small" data-sq="auto" title="Starts a new sequence at each episode, scene heading and newly named place. Scenes already in a sequence are left alone.">Group scenes for me</button></div>
+    <div class="h" style="margin-top:10px">In every scene of the series</div>
+    <div style="padding:8px 10px"><textarea id="sq-always" rows="4" placeholder="Lines added to every scene, one per line.">${esc(P().always || '')}</textarea>${(P().always || '').trim() ? '' : '<button class="linkbtn" data-sq="preset">Use natural skin and no music</button>'}</div>`;
+  const right = () => {
+    const q = cur && P().sequences[cur]; if (!q) return '<p class="hint" style="padding:14px">Choose a sequence on the left, make a new one, or let the app group your scenes.</p>';
+    const eps = new Set(P().scenes.map((s) => s.episode)).size > 1, rest = Object.keys(P().subjects).filter((id) => subj(id).named && !q.refs.includes(id)).sort((x, y) => subj(x).name.localeCompare(subj(y).name)), pk = packs(cur);
+    return `<label class="wzl" style="margin-top:0">Name</label><input type="text" data-q="name" value="${esc(q.name)}">
+      <div class="sqtwo"><div><label class="wzl">The set <span class="mini">the room, its fixed furniture, where the camera stays</span></label><textarea data-q="set" rows="3" placeholder="e.g. Marcus's bedroom. Unmade king bed with a wooden headboard, nightstand with one lamp on the left of the bed. The camera stays on the door side.">${esc(q.set)}</textarea></div>
+      <div><label class="wzl">Time and light</label><input type="text" data-q="light" value="${esc(q.light)}" placeholder="e.g. Night. One warm bedside lamp, deep shadows.">
+      <label class="wzl">Sound</label><input type="text" data-q="sound" value="${esc(q.sound)}" placeholder="e.g. Quiet room tone and dialogue only."></div></div>
+      <label class="wzl">References, sent with every clip in this order <span class="mini">place first, then people, then props</span></label>
+      <div class="sqrefs">${q.refs.map((id, i) => { const u = subj(id), n = subjMedia(id).length; return `<div class="sqref" data-id="${id}">${mthumb(firstMedia(id))}<span class="who"><b>${esc(u.name)}</b><small>${esc(SH.KINDS[u.kind][0])}${n ? '' : ' · no picture yet'}</small></span><input type="text" data-look="1" value="${esc(q.looks[id] || '')}" placeholder="${esc(LOOK_HINT[u.kind] || 'What to use from it here')}"><button class="btn small" data-sq="up" ${i ? '' : 'disabled'}>↑</button><button class="btn small" data-sq="down" ${i < q.refs.length - 1 ? '' : 'disabled'}>↓</button><button class="x" data-sq="rmref" title="Take out of this sequence">×</button></div>`; }).join('') || '<p class="mini">No references yet.</p>'}</div>
+      <div class="sqacts">${rest.length ? `<select data-q="addref"><option value="">+ Add a reference</option>${rest.map((id) => `<option value="${id}">${esc(subj(id).name)}</option>`).join('')}</select>` : ''}<button class="btn small" data-sq="fill" title="Adds everyone and everything these scenes name">Add what these scenes name</button></div>
+      <label class="wzl">Scenes in this sequence <span class="mini">${scenesOf(cur).length} chosen, ${secs(scenesOf(cur))} s</span></label>
+      <div class="sqscenes">${P().scenes.map((s) => { const other = s.sequence && s.sequence !== cur ? P().sequences[s.sequence] : null; return `<label class="${other ? 'other' : ''}"><input type="checkbox" data-scene="${s.id}" ${s.sequence === cur ? 'checked' : ''}><span>${esc(s.name || 'Untitled scene')}<small>${eps ? 'ep ' + s.episode + ' · ' : ''}${Number(s.duration) || 0} s${other ? ' · in ' + esc(other.name) : ''}</small></span></label>`; }).join('')}</div>
+      <div class="sqacts"><button class="btn small" data-sq="merge" ${pk.length ? '' : 'disabled'} title="A clip can run 30 seconds. Inside one clip the set, light and clothes hold together.">${sure === 'merge' ? `${plural(pk.reduce((n, g) => n + g.length, 0), 'scene')} become ${plural(pk.length, 'clip')}. Takes are kept. Click again to merge.` : 'Merge into longer clips'}</button>
+        <button class="btn small" data-sq="rewrite" ${ai && scenesOf(cur).length ? '' : 'disabled'} title="${ai ? 'Rewrites each scene as an overview, timed shots, sound and continuity, the way the MAGI-2 guide lays a prompt out. Each change can be undone from the scene.' : 'Needs the AI key.'}">${working || "Rewrite scenes in the guide's structure"}</button>
+        <span class="grow"></span><button class="btn small" data-sq="del">${sure === 'del' ? 'The scenes stay. Click again to delete the sequence.' : 'Delete sequence'}</button></div>`;
+  };
+  const draw = () => { d.className = 'wide'; $('#dlg-in').innerHTML = `<h2>Sequences</h2><p class="hint">Scenes in the same place and time go in one sequence. Every clip in it is sent the same references in the same order, the same wardrobe, set, light and sound, so they cut together.</p>${note ? `<div class="issues bad">${esc(note)}</div>` : ''}<div class="sqwrap"><div class="sqleft">${left()}</div><div class="sqright">${right()}</div></div><div class="acts"><button class="btn primary" data-x="0">Done</button></div>`; note = ''; };
+  const patch = async (body) => { const r = await api('PATCH', '/api/sequences/' + cur, body); P().sequences[cur] = r.sequence; };
+  const refresh = () => { renderCast(); P().scenes.forEach(updateRow); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } totals(); };
+  d.oninput = null; d.oncancel = null; d.onkeydown = null;
+  d.onchange = async (e) => {
+    const t = e.target, q = cur && P().sequences[cur];
+    try {
+      if (t.id === 'sq-always') { await api('PATCH', '/api/project', { always: t.value }); P().always = t.value; refresh(); return; }
+      if (!q) return;
+      if (t.dataset.q === 'addref') { if (!t.value) return; await patch({ refs: q.refs.concat(t.value) }); refresh(); return draw(); }
+      if (t.dataset.q) { await patch({ [t.dataset.q]: t.value }); if (t.dataset.q === 'name') { const b = $(`#dlg-in .sq[data-id="${cur}"] b`); if (b) b.textContent = P().sequences[cur].name; } refresh(); return; } // typed fields save without redrawing, so the next click is not lost
+      if (t.dataset.look) { const id = t.closest('.sqref').dataset.id; await patch({ looks: Object.assign({}, q.looks, { [id]: t.value }) }); refresh(); return; }
+      if (t.dataset.scene) { const on = $$('#dlg-in [data-scene]').filter((x) => x.checked).map((x) => x.dataset.scene); await patch({ scenes: on }); for (const s of P().scenes) { if (on.includes(s.id)) s.sequence = cur; else if (s.sequence === cur) s.sequence = null; } refresh(); draw(); }
+    } catch (err) { note = err.message; draw(); }
+  };
+  d.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) return d.close();
+    const act = b.dataset.sq; if (!act) return; const q = cur && P().sequences[cur], keep = sure; sure = '';
+    try {
+      if (act === 'pick') { cur = b.dataset.id; draw(); }
+      else if (act === 'new') { const sc = sceneId && scene(sceneId) && !scene(sceneId).sequence ? [sceneId] : []; const r = await api('POST', '/api/sequences', { name: 'New sequence', scenes: sc, refs: sc.length ? SH.attached(scene(sceneId), P()) : [] }); await sync(); cur = r.id; draw(); const n = $('#dlg-in [data-q=name]'); if (n) { n.focus(); n.select(); } }
+      else if (act === 'auto') { b.disabled = true; const r = await api('POST', '/api/sequences/auto'); await sync(); cur = cur || ids()[0] || null; note = r.made ? '' : 'Every scene is already in a sequence.'; draw(); if (r.made) toast(`Made ${plural(r.made, 'sequence')}. Check each one: the name, the scenes in it, and what each person wears.`, null, null, 9000); }
+      else if (act === 'preset') { await api('PATCH', '/api/project', { always: ALWAYS_PRESET }); P().always = ALWAYS_PRESET; refresh(); draw(); }
+      else if (!q) return;
+      else if (act === 'up' || act === 'down') { const id = b.closest('.sqref').dataset.id, r = q.refs.slice(), i = r.indexOf(id), j = i + (act === 'up' ? -1 : 1); r.splice(i, 1); r.splice(j, 0, id); await patch({ refs: r }); refresh(); draw(); }
+      else if (act === 'rmref') { const id = b.closest('.sqref').dataset.id; await patch({ refs: q.refs.filter((x) => x !== id) }); refresh(); draw(); }
+      else if (act === 'fill') { const order = { place: 0, person: 1, prop: 2 }, add = []; for (const s of scenesOf(cur)) for (const id of SH.attached(s, P())) if (!q.refs.includes(id) && !add.includes(id)) add.push(id); const all = q.refs.concat(add).sort((x, y) => (order[subj(x).kind] ?? 3) - (order[subj(y).kind] ?? 3)); await patch({ refs: all }); refresh(); note = add.length ? '' : 'These scenes name nobody who is not already here.'; draw(); }
+      else if (act === 'del') { if (keep !== 'del') { sure = 'del'; return draw(); } await api('DELETE', '/api/sequences/' + cur); await sync(); cur = ids()[0] || null; draw(); }
+      else if (act === 'merge') {
+        if (keep !== 'merge') { sure = 'merge'; return draw(); }
+        b.disabled = true; let n = 0; for (;;) { const g = packs(cur)[0]; if (!g) break; await api('POST', '/api/scenes/merge', { ids: g.map((s) => s.id) }); n++; await sync(true); } // one group at a time, re-reading in between
+        sel = null; await sync(); draw(); toast(`Merged into ${plural(n, 'longer clip')}. Their text is joined end to end; rewrite them in the guide's structure to get timed shots.`, null, null, 10000);
+      }
+      else if (act === 'rewrite') {
+        const list = scenesOf(cur); let done = 0, changed = 0;
+        for (const s of list) { working = `Rewriting ${++done} of ${list.length}…`; draw(); $('#dlg-in [data-sq=rewrite]').disabled = true;
+          const out = await api('POST', `/api/scenes/${s.id}/refine`, {}); if (out.prompt.trim() !== String(s.prompt).trim()) { (undo[s.id] = undo[s.id] || []).push({ prompt: s.prompt, duration: s.duration }); if (s.id === sel && $('#prompt')) $('#prompt').value = out.prompt; patchScene(s, { prompt: out.prompt }); changed++; } }
+        working = ''; await flush(); draw(); toast(`Rewrote ${plural(changed, 'scene')} in the guide's structure. Read them before generating; "Undo last change" on a scene puts its old text back.`, null, null, 10000);
+      }
+    } catch (err) { working = ''; note = err.message; draw(); }
+  };
+  d.addEventListener('close', () => { sync().catch(showError); }, { once: true });
+  draw(); d.showModal();
+}
+$('#seqbtn').onclick = () => openSequences(cur() && cur().sequence, sel);
 
 // ---------- projects: start one, or go back to an earlier one ----------
 async function openProjects() {

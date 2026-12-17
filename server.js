@@ -121,6 +121,8 @@ function normalize() {
   if (!P.subjects) migrateV1();
   P.scenes = Array.isArray(P.scenes) ? P.scenes : []; P.rates = P.rates || { realtime: 0.08, batch: 0.05 }; P.aspectRatio = P.aspectRatio || '9:16'; P.pricingMode = P.pricingMode || 'realtime'; P.name = P.name || 'Untitled project';
   P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
+  P.sequences = P.sequences && typeof P.sequences === 'object' ? P.sequences : {}; P.always = typeof P.always === 'string' ? P.always : '';
+  for (const id of Object.keys(P.sequences)) cleanSequence(P.sequences[id]);
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
   for (const u of Object.values(P.subjects)) { u.kind = u.kind || 'person'; u.aliases = u.aliases || ''; }
@@ -224,7 +226,7 @@ function makeTake(s, api, rate, r) {
     sentMedia: r.mode === 'frames'
       ? [[r.continued ? 'Continues from the previous scene' : 'First frame', r.firstFrame], ['Last frame', r.lastFrame]].filter((x) => x[1] && P.media[x[1]]).map(([label, id]) => Object.assign({ label }, pic(id)))
       : r.media.map((it) => Object.assign({ label: it.label, who: it.owners.map((o) => P.subjects[o.sid].name).join(', ') }, pic(it.id))),
-    source: JSON.parse(JSON.stringify({ prompt: s.prompt, refs: s.refs, notes: s.notes, exclude: s.exclude, continueFrom: s.continueFrom, look: s.look, duration: s.duration, mode: s.mode, audio: s.audio, enhance: s.enhance, seed: s.seed, firstFrame: s.firstFrame, lastFrame: s.lastFrame })) };
+    source: JSON.parse(JSON.stringify({ prompt: s.prompt, sequence: s.sequence, refs: s.refs, notes: s.notes, exclude: s.exclude, continueFrom: s.continueFrom, look: s.look, duration: s.duration, mode: s.mode, audio: s.audio, enhance: s.enhance, seed: s.seed, firstFrame: s.firstFrame, lastFrame: s.lastFrame })) };
   s.takes.push(t); save(); return t;
 }
 function fail(t, e) { t.status = 'failed'; t.error = String(e && e.message || e); save(); }
@@ -400,7 +402,34 @@ async function zipTo(res, entries) {
   for (const c of central) { const h = Buffer.alloc(46); h.writeUInt32LE(0x02014b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(20, 6); h.writeUInt16LE(0x0808, 8); h.writeUInt32LE(0x00210000, 12); h.writeUInt32LE(c.crc, 16); h.writeUInt32LE(c.size, 20); h.writeUInt32LE(c.size, 24); h.writeUInt16LE(c.name.length, 28); h.writeUInt32LE(c.at, 42); await w(Buffer.concat([h, c.name])); }
   const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length, 8); end.writeUInt16LE(central.length, 10); end.writeUInt32LE(offset - start, 12); end.writeUInt32LE(start, 16); res.end(end);
 }
-const SCENE_FIELDS = ['name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'continueFrom', 'look', 'audio', 'enhance', 'seed', 'chosen'];
+// A sequence: scenes in one place and time that share references (in a fixed order), a set line, light, wardrobe and sound.
+function cleanSequence(q) {
+  const text = (x, n) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, n);
+  q.name = text(q.name, 80) || 'Sequence'; q.set = text(q.set, 500); q.light = text(q.light, 300); q.sound = text(q.sound, 300);
+  q.refs = [...new Set((Array.isArray(q.refs) ? q.refs : []).filter((id) => P.subjects[id]))].slice(0, 16);
+  const looks = {}; for (const id in q.looks && typeof q.looks === 'object' ? q.looks : {}) if (P.subjects[id] && text(q.looks[id], 400)) looks[id] = text(q.looks[id], 400); q.looks = looks;
+  return q;
+}
+// Groups scenes that run on in one place: a new sequence starts with each new episode, each scene heading (INT., EXT.,
+// Interior, Exterior) and each newly named place. Scenes already in a sequence are left alone.
+function autoSequences() {
+  let cur = null, made = 0; const order = { place: 0, person: 1, prop: 2 }, manyEps = new Set(P.scenes.map((s) => s.episode)).size > 1;
+  const finish = () => { if (!cur) return; const q = cur.q; q.refs.sort((a, b) => (order[P.subjects[a].kind] ?? 3) - (order[P.subjects[b].kind] ?? 3)); cleanSequence(q); cur = null; };
+  for (const s of P.scenes) {
+    if (s.sequence && P.sequences[s.sequence]) { finish(); continue; }
+    const att = SH.attached(s, P), place = att.find((id) => P.subjects[id].kind === 'place');
+    const m = /\b(?:INT\.?\/EXT\.?|INT\.?|EXT\.?|Interior|Exterior)[\s,:]+([^.\n,(]{3,60})/i.exec(String(s.prompt || ''));
+    const loc = m ? m[1].replace(/\s+-\s+.*$/, '').trim().toLowerCase() : place ? 'p:' + place : null;
+    if (!cur || cur.ep !== s.episode || (loc && loc !== cur.loc)) {
+      finish(); const id = uid('q_'), label = m ? m[1].replace(/\s+-\s+.*$/, '').trim() : place ? P.subjects[place].name : s.name || 'Sequence';
+      P.sequences[id] = { name: SH.cap(label.toLowerCase() === label ? label : label.replace(/\b([A-Z])([A-Z']+)\b/g, (x, a, b) => a + b.toLowerCase())).slice(0, 60) + (manyEps ? ` (ep ${s.episode})` : ''), set: '', light: '', sound: '', refs: [], looks: {} };
+      cur = { id, q: P.sequences[id], ep: s.episode, loc }; made++;
+    }
+    s.sequence = cur.id; for (const sid of att) if (!cur.q.refs.includes(sid)) cur.q.refs.push(sid);
+  }
+  finish(); return made;
+}
+const SCENE_FIELDS = ['sequence', 'name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'continueFrom', 'look', 'audio', 'enhance', 'seed', 'chosen'];
 function cleanScene(s) {
   for (const [k, max] of [['name', 200], ['prompt', 20000], ['voiceover', 5000]]) s[k] = (typeof s[k] === 'string' ? s[k] : s[k] == null || typeof s[k] === 'object' ? '' : String(s[k])).slice(0, max);
   s.seed = s.seed == null || typeof s.seed === 'object' ? '' : String(s.seed).trim().slice(0, 20);
@@ -411,6 +440,7 @@ function cleanScene(s) {
   const notes = {}; for (const id in s.notes || {}) if (P.subjects[id] && String(s.notes[id]).trim()) notes[id] = String(s.notes[id]).slice(0, 500); s.notes = notes;
   for (const k of ['firstFrame', 'lastFrame']) if (s[k] && !(P.media[s[k]] && P.media[s[k]].kind === 'image')) s[k] = null;
   s.continueFrom = !!s.continueFrom; const look = {}; for (const k in SH.LOOK) if (s.look && SH.LOOK[k][1].includes(s.look[k])) look[k] = s.look[k]; s.look = look;
+  if (!(typeof s.sequence === 'string' && P.sequences[s.sequence])) s.sequence = null;
   if (!['auto', 'text', 'frames', 'references'].includes(s.mode)) s.mode = 'auto';
   if (!['default', 'on', 'off'].includes(s.enhance)) s.enhance = 'default';
   if (s.chosen && !s.takes.some((t) => t.id === s.chosen)) s.chosen = null;
@@ -454,7 +484,8 @@ const server = http.createServer(async (req, res) => {
     if (M === 'PATCH' && p === '/api/project') {
       const b = await readJson(req);
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
-      if (typeof b.story === 'string') P.story = b.story.slice(0, 8000); // what the series is about, from the setup steps
+      if (typeof b.story === 'string') P.story = b.story.slice(0, 8000);
+      if (typeof b.always === 'string') P.always = b.always.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n').slice(0, 1200); // lines added to every scene of the series // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
       if (Array.isArray(b.ignoredNames)) P.ignoredNames = b.ignoredNames.filter((x) => typeof x === 'string').slice(0, 200);
@@ -471,8 +502,36 @@ const server = http.createServer(async (req, res) => {
     }
     if (M === 'POST' && p === '/api/scenes/bulk') { // the same change to several scenes at once
       const b = await readJson(req); const set = b.set || {}; let n = 0;
-      for (const id of b.ids || []) { const s = sceneById(id); if (!s) continue; for (const k of ['episode', 'duration', 'audio', 'enhance', 'mode']) if (k in set) s[k] = set[k]; cleanScene(s); n++; }
+      for (const id of b.ids || []) { const s = sceneById(id); if (!s) continue; for (const k of ['episode', 'duration', 'audio', 'enhance', 'mode', 'sequence']) if (k in set) s[k] = set[k]; cleanScene(s); n++; }
       save(); return send(res, 200, { changed: n });
+    }
+    // ----- sequences -----
+    if (M === 'POST' && p === '/api/sequences') {
+      const b = await readJson(req), id = uid('q_'); P.sequences[id] = cleanSequence({ name: b.name, set: b.set, light: b.light, sound: b.sound, refs: b.refs, looks: b.looks });
+      for (const sid of Array.isArray(b.scenes) ? b.scenes : []) { const s = sceneById(sid); if (s) s.sequence = id; }
+      save(); return send(res, 200, { id, sequence: P.sequences[id] });
+    }
+    if (M === 'POST' && p === '/api/sequences/auto') { const made = autoSequences(); save(); return send(res, 200, { made }); }
+    if ((m = p.match(/^\/api\/sequences\/([\w]+)$/))) {
+      const q = P.sequences[m[1]]; if (!q) return send(res, 404, { error: 'Sequence not found.' });
+      if (M === 'PATCH') {
+        const b = await readJson(req); for (const k of ['name', 'set', 'light', 'sound', 'refs', 'looks']) if (k in b) q[k] = b[k]; cleanSequence(q);
+        if (Array.isArray(b.scenes)) for (const s of P.scenes) { if (b.scenes.includes(s.id)) s.sequence = m[1]; else if (s.sequence === m[1]) s.sequence = null; }
+        save(); return send(res, 200, { sequence: q });
+      }
+      if (M === 'DELETE') { delete P.sequences[m[1]]; for (const s of P.scenes) if (s.sequence === m[1]) s.sequence = null; save(); return send(res, 200, { ok: true }); } // the scenes stay; they just stop sharing
+    }
+    if (M === 'POST' && p === '/api/scenes/merge') { // neighbouring scenes become one longer clip; their takes are kept on it
+      const b = await readJson(req), list = (Array.isArray(b.ids) ? b.ids : []).map(sceneById).filter(Boolean).sort((x, y) => P.scenes.indexOf(x) - P.scenes.indexOf(y));
+      if (list.length < 2) return send(res, 400, { error: 'Choose two or more scenes to merge.' });
+      const at = P.scenes.indexOf(list[0]); if (list.some((s, i) => P.scenes[at + i] !== s)) return send(res, 400, { error: 'Only scenes next to each other can be merged.' });
+      if (list.some((s) => s.takes.some((t) => ACTIVE.has(t.status)))) return send(res, 400, { error: 'One of these scenes has a take still running.' });
+      const secs = list.reduce((n, s) => n + (Number(s.duration) || 0), 0); if (secs > 30) return send(res, 400, { error: `Together these are ${secs} seconds. A clip can be 30 at most.` });
+      const first = list[0], uniq = (k) => [...new Set(list.flatMap((s) => s[k] || []))];
+      const merged = newScene(Object.assign(JSON.parse(JSON.stringify(first)), { id: uid('s_'), name: `${first.name || 'Scene'} + ${list.length - 1} more`.slice(0, 200), duration: secs, prompt: list.map((s) => String(s.prompt || '').trim()).filter(Boolean).join('\n\n'),
+        voiceover: list.map((s) => s.voiceover).filter(Boolean).join('\n'), refs: uniq('refs'), exclude: list.map((s) => s.exclude || []).reduce((a, x) => a.filter((id) => x.includes(id))), asked: uniq('asked'), notes: Object.assign({}, ...list.map((s) => s.notes || {})),
+        lastFrame: null, chosen: null, takes: list.flatMap((s) => s.takes) }));
+      P.scenes.splice(at, list.length, merged); cleanScene(merged); trash = null; save(); return send(res, 200, { scene: merged });
     }
     if (M === 'POST' && p === '/api/undo-delete') {
       if (!trash) return send(res, 400, { error: 'Nothing to undo.' });
@@ -581,6 +640,7 @@ const server = http.createServer(async (req, res) => {
       if (M === 'DELETE') {
         delete P.subjects[m[1]];
         for (const sc of P.scenes) { for (const k of ['refs', 'exclude', 'asked']) sc[k] = (sc[k] || []).filter((x) => x !== m[1]); if (sc.notes) delete sc.notes[m[1]]; }
+        for (const q of Object.values(P.sequences)) { q.refs = q.refs.filter((x) => x !== m[1]); delete q.looks[m[1]]; }
         for (const x of s.media) if (!mediaInUse(x.id)) dropMedia(x.id);
         save(); return send(res, 200, { ok: true });
       }
@@ -675,7 +735,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
       shelve();
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000) };
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: '' };
       trash = null; save(); return send(res, 200, { ok: true });
     }
 

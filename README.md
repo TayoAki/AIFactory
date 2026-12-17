@@ -26,6 +26,22 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Watch episode" plays your chosen takes in order.
 
+## Sequences: keeping clips consistent
+
+Each clip is generated on its own, so anything it is not told gets reinvented: clothes, the room, the light, the music. A sequence is a run of scenes in one place and time, and it gives every clip in it the same things. "Sequences" above the scene list opens them.
+
+- **References in a fixed order.** The place first, then the people, then the props, sent with every clip in the sequence whether or not that scene's text names them.
+- **What each one is here.** A line beside each reference: what a person wears in this sequence, which landmarks of a place to keep. It is written into that reference's note in the same words every time.
+- **The set, the time and light, the sound.** One line each, added to every clip under the guide's "Visual and sound continuity" heading.
+- **In every scene of the series.** Lines that go on every prompt, such as natural skin texture and no background music.
+
+"Group scenes for me" starts a sequence at each episode, scene heading and newly named place; check what it makes. Two more tools sit on a sequence:
+
+- **Merge into longer clips.** Neighbouring scenes are joined into clips of up to 30 seconds. Inside one clip the set, light and clothes hold together, so fewer, longer clips means fewer seams. Takes already made are kept on the merged scene.
+- **Rewrite scenes in the guide's structure** (needs an AI key). Each scene becomes an overview, timed shots, sound and continuity, the layout Sand.ai's MAGI-2 prompt guide uses. "Undo last change" on a scene puts its old text back.
+
+"See exactly what is sent" on any scene shows the result. A scene that continues from the previous one's last frame still cannot send reference pictures, but its sequence's lines are still written in.
+
 ## Projects: starting one and going back to another
 
 "Projects" at the top is where you start something new and where earlier projects live.
@@ -118,7 +134,7 @@ The "Advanced" button reveals the rest:
 - On takes: what was sent, compared line by line with the take before; download; remove; seed.
 - "Edit details" on the right: other names a character goes by, what to keep, a label for each view (front, side, back), and sharing one picture between two people ("on the left", "on the right").
 
-Limits, from Sand.ai's guide: clips are 4 to 30 seconds; photos are PNG, JPEG or WebP under 30 MB and 16 megapixels; video references are MP4 or MOV, audio WAV or MP3, each 2 to 30 seconds; a scene can carry 10 photos, 5 videos and 5 audio clips. A scene with a start picture cannot also send character photos.
+Limits, from Sand.ai's guide: clips are 4 to 30 seconds; a prompt can be 20,000 characters; photos are PNG, JPEG or WebP under 30 MB and 16 megapixels; video references are MP4 or MOV, audio WAV or MP3, each 2 to 30 seconds; a scene can carry 10 photos, 5 videos and 5 audio clips. A scene with a start picture cannot also send character photos.
 
 ## Costs
 
