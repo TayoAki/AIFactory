@@ -43,7 +43,7 @@ Rules:
 - Keep every quoted line of dialogue and every quoted on-screen text word for word.
 - Call each character by the exact name given in the cast list every time, so the app can attach their reference images. Do not write @labels or reference notes; the app adds those.
 - Be concrete and filmable. Turn feelings into visible actions. No placeholders.
-- Stay under 3,000 characters.
+- Stay under 4,500 characters.
 - When the scene has dialogue, end [Visuals and continuity] with: Do not generate subtitles.
 - If the description is already structured this way, make only the fixes it needs.
 
@@ -60,9 +60,10 @@ ${DRAMA.POLISH}
 Return only the prompt, with no preamble and no code fences.`;
 
 async function ai(scene, project) {
+  const same = SH.continuityLines(scene, project);
   const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none yet)';
-  const user = `Clip duration: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast and references available:\n${cast}${String(project.story || '').trim() ? '\n\nSeries notes (tone, style and treatment to follow; do not add events from them):\n' + String(project.story).trim().slice(0, 3000) : ''}\n\nRough description:\n${scene.prompt}`;
-  let text; try { text = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 2000, what: 'AI refine' }); }
+  const user = `Clip duration: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast and references available:\n${cast}${String(project.story || '').trim() ? '\n\nSeries notes (tone, style and treatment to follow; do not add events from them):\n' + String(project.story).trim().slice(0, 3000) : ''}${same.length ? '\n\nContinuity for this sequence. The app adds these exact lines to the prompt itself, so do not repeat them; write shots that agree with them, and never give anyone different clothes or move the furniture:\n' + same.join('\n') : ''}\n\nRough description:\n${scene.prompt}`;
+  let text; try { text = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 3500, what: 'AI refine' }); }
   catch (e) { if (e.refused) throw new Error('The AI model declined to rewrite this prompt. You can still send your own wording.'); throw e; }
   const d = Number(scene.duration), tl = SH.timeline(text, d), notes = ['Rewritten by an AI model into the guide’s structure. Read it before using it: check that nothing was added that you did not intend.'];
   let prompt = text; if (tl.segments.length && tl.issues.length) { prompt = retime(text, d); notes.push(`Its timing did not quite fit, so the segments were adjusted to run from 0 to ${d} seconds.`); }

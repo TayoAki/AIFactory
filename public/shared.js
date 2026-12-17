@@ -77,10 +77,14 @@
     var s = (project.subjects || {})[sid], media = project.media || {};
     return s ? (s.media || []).filter(function (m) { return media[m.id] && media[m.id].file; }) : [];
   }
-  // Subjects this scene uses: the ones its prompt names, in order, then any attached by hand.
-  // Subjects the user removed from this scene (scene.exclude) are left out unless attached by hand.
+  // A sequence is a run of scenes in one place and time. It fixes which references are sent and in what order, what each
+  // character wears, and the lines about the set, light and sound, so every clip in it is given the same things.
+  function seqOf(scene, project) { var q = (project.sequences || {})[scene.sequence]; return q || null; }
+  // Subjects this scene uses: its sequence's fixed references first, in their fixed order, then the ones its prompt names,
+  // then any attached by hand. Subjects removed from this scene (scene.exclude) are left out unless attached by hand.
   function attached(scene, project) {
-    var subs = project.subjects || {}, out = [], skip = scene.exclude || [];
+    var subs = project.subjects || {}, out = [], skip = scene.exclude || [], q = seqOf(scene, project);
+    if (q) (q.refs || []).forEach(function (id) { if (subs[id] && out.indexOf(id) < 0 && skip.indexOf(id) < 0) out.push(id); });
     spans(scene.prompt, project).forEach(function (sp) { if (out.indexOf(sp.sid) < 0 && skip.indexOf(sp.sid) < 0) out.push(sp.sid); });
     (scene.refs || []).forEach(function (id) { if (subs[id] && out.indexOf(id) < 0) out.push(id); });
     return out;
@@ -178,6 +182,18 @@
     return /^[ \t]*(?:[-*•][ \t]*)?$/.test(text.slice(ls, offset)) && /^[ \t]*(?:\([^)\n]*\))?[ \t]*:/.test(text.slice(offset + len, offset + len + 200));
   }
 
+  function continuityLines(scene, project, att) {
+    var q = seqOf(scene, project), subs = project.subjects || {}, out = [];
+    if (q) {
+      if (String(q.set || '').trim()) out.push('Set: ' + stop(q.set));
+      if (String(q.light || '').trim()) out.push('Time and light: ' + stop(q.light));
+      var wear = (att || attached(scene, project)).filter(function (id) { return subs[id] && (subs[id].kind || 'person') === 'person' && (q.looks || {})[id]; }).map(function (id) { return cap(subs[id].name) + ': ' + stop(q.looks[id]); });
+      if (wear.length) out.push('Wardrobe, the same in every shot. ' + wear.join(' '));
+      if (String(q.sound || '').trim()) out.push('Sound: ' + stop(q.sound));
+    }
+    String(project.always || '').split('\n').forEach(function (x) { if (x.trim()) out.push(stop(x)); });
+    return out;
+  }
   function resolve(scene, project) {
     var cont = continuity(scene, project), original = scene;
     if (cont && cont.frame) scene = Object.assign({}, scene, { firstFrame: cont.frame, mode: 'frames' });
@@ -185,7 +201,7 @@
     var errors = [], warnings = [], tips = [], fixes = [], src = String(scene.prompt || ''), notes = scene.notes || {};
     if (cont && cont.error) errors.push(cont.error);
     var att = attached(scene, project), sl = mode === 'references' ? sendList(scene, project) : { items: [], dropped: [] };
-    var labels = {}, noted = {}, unknown = [];
+    var labels = {}, noted = {}, unknown = [], seq = seqOf(scene, project), looks = (seq && seq.looks) || {};
     sl.items.forEach(function (it) { it.owners.forEach(function (o) { (labels[o.sid] = labels[o.sid] || []).push(it.label); }); });
     function tagOf(sid) { return '@' + subs[sid].tag; }
     function list(ids) { return ids.map(tagOf).join(', '); }
@@ -215,7 +231,7 @@
 
     // Note lines written from the library for everything that has no hand-written note.
     var lines = [], firstFor = {};
-    function keep(sid) { var first = !firstFor[sid]; firstFor[sid] = 1; return first ? [stop(subs[sid].note), stop(notes[sid])].filter(Boolean).join(' ') : ''; }
+    function keep(sid) { var first = !firstFor[sid]; firstFor[sid] = 1; return first ? [stop(subs[sid].note), stop(looks[sid] ? 'In this sequence: ' + looks[sid] : ''), stop(notes[sid])].filter(Boolean).join(' ') : ''; }
     sl.items.forEach(function (it) {
       var owners = it.owners.filter(function (o) { return !noted[o.sid]; });
       if (!owners.length) return;
@@ -227,7 +243,7 @@
     });
     att.forEach(function (sid) { // subjects that cannot send media still pass on their scene note as plain text
       if (labels[sid] || noted[sid]) return;
-      var fr = mode === 'frames' ? frameOf(sid) : null, n = stop(notes[sid]);
+      var fr = mode === 'frames' ? frameOf(sid) : null, n = [stop(looks[sid] ? 'In this sequence: ' + looks[sid] : ''), stop(notes[sid])].filter(Boolean).join(' ');
       if (fr) lines.push(fr + ': ' + cap(subs[sid].name) + '.' + (n ? ' ' + n : ''));
       else if (n) lines.push(cap(subs[sid].name) + ': ' + n);
     });
@@ -243,11 +259,19 @@
 
     var lk = lookLines(scene);
     if (lk.length) prompt = prompt.replace(/\s+$/, '') + '\n\n[Camera and look]\n' + lk.join('\n');
+    // What stays the same: the sequence's set, light, wardrobe and sound, then the line for the whole series. The guide
+    // collects these under "Visual and sound continuity"; if the prompt already has that section they go into it.
+    var same = continuityLines(scene, project, att);
+    if (same.length) {
+      var sec = /^\[Visuals? and (?:sound )?continuity\][ \t]*$/mi.exec(prompt);
+      if (sec) { var after = sec.index + sec[0].length; prompt = prompt.slice(0, after) + '\n' + same.join('\n') + prompt.slice(after); }
+      else prompt = prompt.replace(/\s+$/, '') + '\n\n' + (/^\[[^\]\n]+\][ \t]*$/m.test(prompt) ? '[Visual and sound continuity]\n' : 'Keep the same in every shot:\n') + same.join('\n');
+    }
 
     // Checks. Errors block a generation; warnings are shown before you spend.
     var d = Number(scene.duration);
     if (!Number.isInteger(d) || d < 4 || d > 30) errors.push('Duration must be a whole number from 4 to 30 seconds.');
-    if (prompt.length > 15000) errors.push('The prompt is over 15,000 characters once references are written in.');
+    if (prompt.length > 20000) errors.push('The prompt is over 20,000 characters once references are written in.');
     if (mode === 'frames' && !(scene.firstFrame && hasFile(project, scene.firstFrame))) errors.push('Frames input needs a first frame image.');
     if (mode === 'references' && !sl.items.length) errors.push('References input needs at least one subject with an image, video or audio.');
     if (mode !== 'frames' && !String(scene.prompt || '').trim()) errors.push('A prompt is required.');
@@ -274,6 +298,6 @@
     return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame) };
   }
 
-  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS };
+  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);
