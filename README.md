@@ -26,6 +26,18 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 "Watch episode" plays your chosen takes in order.
 
+## Storyboard first
+
+"Storyboard" at the top is where a show is planned before any video is made. Each sequence is a row of panels, one per shot, showing its picture, shot size, line of dialogue and seconds.
+
+1. **Draft panels.** A row's "Draft panels" turns each scene's description into shots (with an AI key, using the short-drama rules; otherwise from its "Shot 1 (3s)" or timed lines). Dialogue is kept word for word; any line that did not make it into the panels is listed above them. Click a panel to change its seconds, shot size, angle, movement, action, dialogue, sound or on-screen text, to move it, add one after it or delete it.
+2. **Make stills.** "Make still" on a panel, or "Make missing stills" on a row, draws the shot from the same references the video will use: the sequence's place, everyone the panel names (with their wardrobe for the sequence) and the approved frame just before it, so neighbouring frames match. Each still costs about $0.07 through OpenRouter (`STILL_MODEL` changes the model). "Try again" keeps earlier versions to go back to.
+3. **Approve.** When the faces, clothes and set are right, approve the still (keyboard: A to approve, R to redraw, arrow keys to move between panels).
+4. **The animatic.** "▶ Animatic", "▶ Play" on a row, or "Play this scene" plays the panels in order at their timings, with the dialogue as captions and, if you like, read aloud by the browser. Click the bar to jump.
+5. **Generate.** A scene with panels is sent from them: each panel becomes a timed shot in the guide's layout, and the clip is as long as its panels. With "Video only from an approved storyboard" on (the default), a scene can only be generated once every panel has an approved still. By default the clip starts on panel 1's approved still, which fixes the opening faces, clothes and set; reference photos are then not sent with that clip (Sand.ai does not take both). Untick it per scene in the panel drawer.
+
+**Reviews.** Every finished take is checked automatically: one frame per second and the audio go to a review model (`REVIEW_MODEL`, default google/gemini-4-neon) with the prompt the take was made from. It scores the take out of 10, checks every line of dialogue, and lists problems with the second they happen (clothes that change, a room that changes, faces that look off, objects from the wrong era, music where there should be none). The score shows under the take; click it for the details. A review costs about $0.04 and needs an OpenRouter key and ffmpeg on the server. It can miss lip-sync and fast motion, so watch the take too.
+
 ## Sequences: keeping clips consistent
 
 Each clip is generated on its own, so anything it is not told gets reinvented: clothes, the room, the light, the music. A sequence is a run of scenes in one place and time, and it gives every clip in it the same things. "Sequences" above the scene list opens them.

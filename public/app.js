@@ -82,7 +82,9 @@ function undoPrompt(s) {
 
 // ---------- saving ----------
 const timers = {};
-const pick = (s) => ({ name: s.name, episode: s.episode, duration: s.duration, mode: s.mode, prompt: s.prompt, voiceover: s.voiceover, firstFrame: s.firstFrame, lastFrame: s.lastFrame, refs: s.refs, notes: s.notes, exclude: s.exclude, asked: s.asked, continueFrom: s.continueFrom, look: s.look, audio: s.audio, enhance: s.enhance, seed: s.seed, chosen: s.chosen });
+// Panel text and order are saved with the scene; which still a panel shows and its approval have their own requests.
+const panelOut = (p) => ({ id: p.id, seconds: p.seconds, size: p.size, angle: p.angle, move: p.move, action: p.action, dialogue: p.dialogue, sound: p.sound, onscreen: p.onscreen });
+const pick = (s) => ({ panels: (s.panels || []).map(panelOut), overview: s.overview || '', startOnStill: s.startOnStill !== false, name: s.name, episode: s.episode, duration: s.duration, mode: s.mode, prompt: s.prompt, voiceover: s.voiceover, firstFrame: s.firstFrame, lastFrame: s.lastFrame, refs: s.refs, notes: s.notes, exclude: s.exclude, asked: s.asked, continueFrom: s.continueFrom, look: s.look, audio: s.audio, enhance: s.enhance, seed: s.seed, chosen: s.chosen });
 function patchScene(s, fields) {
   // The clip length follows the prompt's timeline, so the two cannot drift apart while you write.
   if (fields && 'prompt' in fields) {
@@ -300,9 +302,10 @@ function edDerived(force) {
   // options under the prompt
   const idx = p.scenes.indexOf(s), prev = idx > 0 ? p.scenes[idx - 1] : null, hasShots = !!SH.splitShots(s.prompt), canUndo = (undo[s.id] || []).length;
   const sq = SH.seqOf(s, p);
-  if (sig('opts', [idx, prev && prev.name, s.continueFrom, hasShots, canUndo, s.sequence, sq && sq.name]) || force) {
+  const bs = SH.boardState(s);
+  if (sig('opts', [idx, prev && prev.name, s.continueFrom, hasShots, canUndo, s.sequence, sq && sq.name, bs, s.startOnStill]) || force) {
     $('#opts').innerHTML = (prev ? `<label title="Uses the last frame of the take you chose in the scene before, so the two clips join without a jump. Character photos are not sent with a scene that continues."><input type="checkbox" id="cont" ${s.continueFrom ? 'checked' : ''}> Start where "${esc(prev.name || 'the previous scene')}" ended</label>` : '')
-      + `<button class="linkbtn" data-act="seq" title="A sequence gives every clip in it the same references, wardrobe, set and sound">${sq ? 'Sequence: ' + esc(sq.name) : 'Not in a sequence'}</button>` + (hasShots ? '<button class="btn small" data-act="shots">Edit shots</button>' : '') + (canUndo ? '<button class="linkbtn" data-act="undo">Undo last change</button>' : '');
+      + (bs.panels ? `<button class="btn small" data-act="board" title="This scene is sent from its panels; the text above is the description they came from">Storyboard: ${bs.approved}/${bs.panels} approved</button>` : '<button class="btn small" data-act="board">Storyboard this scene</button>') + `<button class="linkbtn" data-act="seq" title="A sequence gives every clip in it the same references, wardrobe, set and sound">${sq ? 'Sequence: ' + esc(sq.name) : 'Not in a sequence'}</button>` + (hasShots ? '<button class="btn small" data-act="shots">Edit shots</button>' : '') + (canUndo ? '<button class="linkbtn" data-act="undo">Undo last change</button>' : '');
   }
   const n = r.prompt.length, cEl = $('#count'); cEl.textContent = `${n.toLocaleString()} / 20,000 characters sent`; cEl.classList.toggle('over', n > 20000);
   const tl = r.timeline, strip = $('#tl'), d = Number(s.duration) || 0;
@@ -333,7 +336,7 @@ function edTakes(force) { // a contact sheet: click the one you like
     const pic = t.video ? `<video controls preload="metadata" src="/files/videos/${esc(t.video)}"></video>` : `<div class="ph">${busy ? 'Generating…' : t.status === 'failed' ? 'Failed' : t.mock ? 'Test take<br>(no video)' : 'No video'}</div>`;
     return `<div class="shot ${s.chosen === t.id ? 'chosen' : ''}" data-take="${t.id}">${pic}
       <div class="cap"><span><b>Take ${n}</b>${s.chosen === t.id ? ' ✓' : ''}</span><span class="mini">${money(t.cost)}</span></div>
-      ${t.error ? `<div class="err">${esc(t.error)}</div>` : ''}
+      ${t.error ? `<div class="err">${esc(t.error)}</div>` : ''}${typeof reviewBadge === 'function' ? reviewBadge(t) : ''}
       ${done ? `<button class="btn small ${s.chosen === t.id ? 'on' : ''}" data-act="choose">${s.chosen === t.id ? 'Using this one' : 'Use this one'}</button>` : ''}
       ${done && t.source ? '<button class="btn small" data-act="redo">Change and retry</button>' : ''}
       <div class="advonly"><button class="btn small" data-act="details">What was sent</button>${t.video ? `<a class="btn small" style="display:block;text-align:center;margin-top:3px" href="/files/videos/${esc(t.video)}" download="${esc((s.name || 'scene').replace(/[^\w.-]+/g, '_'))}_take${n}.mp4">Download</a>` : ''}${busy ? '' : '<button class="btn small" data-act="rmtake">Remove</button>'}${t.seedUsed ? `<div class="mini" style="margin-top:3px">seed ${esc(t.seedUsed)}</div>` : ''}</div></div>`;
@@ -430,6 +433,9 @@ $('#editor').addEventListener('click', async (e) => {
     else if (a === 'refine') refineScene(s);
     else if (a === 'shots') editShots(s);
     else if (a === 'seq') openSequences(s.sequence, s.id);
+    else if (a === 'board') openBoard({ sid: s.id });
+    else if (a === 'review' && t) { const r = await api('POST', `/api/takes/${t.id}/review`); t.review = r.review; $('#editor')._sigs.takes = null; edTakes(true); }
+    else if (a === 'reviewshow' && t) showReview(s, t);
     else if (a === 'undo') undoPrompt(s);
     else if (a === 'fix') { const f = R(s).fixes[+b.dataset.i]; if (f && f.type === 'duration') { patchScene(s, { duration: f.value }); $('#editor [data-f=duration]').value = f.value; } }
     else if (a === 'q-both') patchScene(s, { asked: s.asked.concat(b.dataset.a) });

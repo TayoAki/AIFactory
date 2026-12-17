@@ -182,6 +182,38 @@
     return /^[ \t]*(?:[-*•][ \t]*)?$/.test(text.slice(ls, offset)) && /^[ \t]*(?:\([^)\n]*\))?[ \t]*:/.test(text.slice(offset + len, offset + len + 200));
   }
 
+  // ---------- the storyboard ----------
+  // A scene with panels is sent from them: the panels become the guide's timed segments, one per shot.
+  function hasPanels(scene) { return !!(scene && scene.panels && scene.panels.length); }
+  function panelSeconds(scene) { return Math.round((scene.panels || []).reduce(function (n, p) { return n + (Number(p.seconds) || 0); }, 0) * 2) / 2; }
+  function sayLine(d) { return d.who + (d.how ? ' (' + d.how + ')' : '') + ': "' + d.line + '"'; }
+  function panelPrompt(scene, project) {
+    var at = 0, f = function (n) { return (Math.round(n * 2) / 2).toFixed(1); }, ps = scene.panels || [], q = seqOf(scene, project);
+    var total = panelSeconds(scene), cues = [], text = [];
+    var seg = ps.map(function (p) {
+      var a = at; at += Number(p.seconds) || 0;
+      var cam = [p.size, p.angle, p.move].filter(Boolean).join(', ');
+      var body = [cam ? stop(cam) : '', stop(p.action)].filter(Boolean).join(' ');
+      var lines = (p.dialogue || []).map(sayLine);
+      if (p.sound) cues.push('At ' + f(a) + ' seconds: ' + stop(p.sound));
+      if (p.onscreen) text.push('At ' + f(a) + ' seconds, the exact on-screen text: "' + p.onscreen + '"');
+      return f(a) + '\u2013' + f(at) + ' seconds\n' + (a ? 'Cut. ' : '') + body + (lines.length ? '\n' + lines.join('\n') : '');
+    });
+    var spoken = ps.some(function (p) { return (p.dialogue || []).length; });
+    var overview = String(scene.overview || '').trim() || stop(String(scene.prompt || '').replace(/^\s*(?:INT\.?|EXT\.?)[^.]*\.\s*/i, '').split(/(?<=[.!?])\s/)[0] || '');
+    return '[Overview]\nGenerate a ' + total + '-second vertical ' + (project.aspectRatio || '9:16') + ' clip' + (q ? ' in ' + q.name : '') + ', ' + ps.length + (ps.length === 1 ? ' shot' : ' shots') + '. ' + overview
+      + '\n\n[Timeline]\n' + seg.join('\n\n')
+      + '\n\n[Sound and text]\n' + (cues.length ? cues.join('\n') + '\n' : '') + (spoken ? 'Dialogue exactly as written above, at its shot.' : 'No dialogue.') + (text.length ? '\n' + text.join('\n') : ' No on-screen text.');
+  }
+  // The still the clip starts on: the first panel's, once it is approved.
+  function startStill(scene, project) {
+    if (!hasPanels(scene) || scene.startOnStill === false || scene.continueFrom) return null;
+    var p = scene.panels[0]; return p.approved && p.still && hasFile(project, p.still) ? p.still : null;
+  }
+  // "Storyboard first": a scene can be generated only once every panel has an approved still.
+  function boardState(scene) {
+    var ps = scene.panels || []; return { panels: ps.length, approved: ps.filter(function (p) { return p.approved && p.still; }).length, stills: ps.filter(function (p) { return p.still; }).length };
+  }
   function continuityLines(scene, project, att) {
     var q = seqOf(scene, project), subs = project.subjects || {}, out = [];
     if (q) {
@@ -195,8 +227,10 @@
     return out;
   }
   function resolve(scene, project) {
-    var cont = continuity(scene, project), original = scene;
+    var cont = continuity(scene, project), original = scene, board = hasPanels(scene), still = startStill(scene, project);
+    if (board) scene = Object.assign({}, scene, { prompt: panelPrompt(scene, project) });
     if (cont && cont.frame) scene = Object.assign({}, scene, { firstFrame: cont.frame, mode: 'frames' });
+    else if (still) scene = Object.assign({}, scene, { firstFrame: still, mode: 'frames' });
     var subs = project.subjects || {}, media = project.media || {}, map = tagMap(project), mode = modeOf(scene, project);
     var errors = [], warnings = [], tips = [], fixes = [], src = String(scene.prompt || ''), notes = scene.notes || {};
     if (cont && cont.error) errors.push(cont.error);
@@ -248,6 +282,7 @@
       else if (n) lines.push(cap(subs[sid].name) + ': ' + n);
     });
     if (cont && cont.frame) lines.unshift('First frame image: the last frame of the previous scene. Continue the action from it with no cut.');
+    else if (still) lines.unshift('First frame image: the approved storyboard frame for the first shot. Start exactly on it; keep its faces, clothes, set and light for the whole clip.');
     if (lines.length) {
       var head = /^\[Reference assets\][ \t]*$/mi.exec(prompt);
       if (head) {
@@ -275,6 +310,12 @@
     if (mode === 'frames' && !(scene.firstFrame && hasFile(project, scene.firstFrame))) errors.push('Frames input needs a first frame image.');
     if (mode === 'references' && !sl.items.length) errors.push('References input needs at least one subject with an image, video or audio.');
     if (mode !== 'frames' && !String(scene.prompt || '').trim()) errors.push('A prompt is required.');
+    if (project.boardFirst !== false) {
+      var bs = boardState(original);
+      if (!bs.panels) errors.push('Storyboard first: make this scene\'s panels and approve a still for each before generating.');
+      else if (bs.approved < bs.panels) errors.push('Storyboard first: ' + bs.approved + ' of ' + bs.panels + ' panels have an approved still.');
+    }
+    if (board && Math.abs(panelSeconds(original) - d) > 0.001) errors.push('The panels add up to ' + panelSeconds(original) + ' s but the clip is ' + d + ' s.');
     if (scene.seed !== '' && scene.seed != null && !/^\d+$/.test(String(scene.seed))) errors.push('Seed must be a whole number or empty.');
     var unnamed = att.filter(function (sid) { return !subs[sid].named; });
     if (unnamed.length) errors.push((unnamed.length > 1 ? unnamed.length + ' attached references need' : 'An attached reference needs') + ' a name before ' + (unnamed.length > 1 ? 'they' : 'it') + ' can be used.');
@@ -298,6 +339,6 @@
     return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame) };
   }
 
-  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines };
+  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);

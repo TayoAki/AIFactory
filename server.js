@@ -7,6 +7,7 @@ const SH = require('./public/shared.js');
 const { refine } = require('./refine.js');
 const { plan, docxText, findCast } = require('./plan.js');
 const llm = require('./llm.js'), { interview } = require('./setup.js');
+const SB = require('./storyboard.js');
 const zlib = require('zlib'), { spawn, spawnSync } = require('child_process');
 
 (function loadEnv() {
@@ -91,7 +92,7 @@ const TYPES = {
 let P, trash = null;
 function newScene(o = {}) {
   return Object.assign({ id: uid('s_'), name: '', episode: 1, duration: 5, mode: 'auto', prompt: '', voiceover: '',
-    firstFrame: null, lastFrame: null, refs: [], notes: {}, exclude: [], asked: [], continueFrom: false, look: {}, audio: true, enhance: 'default', seed: '', takes: [], chosen: null }, o);
+    firstFrame: null, lastFrame: null, refs: [], notes: {}, exclude: [], asked: [], continueFrom: false, look: {}, audio: true, enhance: 'default', seed: '', takes: [], chosen: null, panels: [], overview: '', startOnStill: true }, o);
 }
 function uniqueTag(base, selfId) {
   let t = SH.slug(base) || 'subject', n = 1, out = t;
@@ -126,7 +127,7 @@ function normalize() {
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
   for (const u of Object.values(P.subjects)) { u.kind = u.kind || 'person'; u.aliases = u.aliases || ''; }
-  for (const s of P.scenes) { s.look = s.look || {}; s.continueFrom = !!s.continueFrom; s.exclude = s.exclude || []; s.asked = s.asked || []; s.notes = s.notes || {}; s.enhance = s.enhance || 'default'; if (s.chosen === undefined) s.chosen = null; }
+  for (const s of P.scenes) { s.panels = Array.isArray(s.panels) ? s.panels : []; s.overview = s.overview || ''; s.look = s.look || {}; s.continueFrom = !!s.continueFrom; s.exclude = s.exclude || []; s.asked = s.asked || []; s.notes = s.notes || {}; s.enhance = s.enhance || 'default'; if (s.chosen === undefined) s.chosen = null; }
 }
 // Projects saved by the first versions kept one tag per image. Turn each into a subject.
 function migrateV1() {
@@ -156,7 +157,7 @@ function shelve() { clearTimeout(saveTimer); let f; do { f = `project-archived-$
 const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
-  return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id || s.takes.some((t) => t.lastFrame === id));
+  return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id || s.takes.some((t) => t.lastFrame === id) || (s.panels || []).some((p) => p.still === id || (p.stills || []).includes(id)));
 }
 function dropMedia(id) { const m = P.media[id]; if (!m) return; if (m.file) fs.unlink(path.join(UP, path.basename(m.file)), () => {}); delete P.media[id]; }
 
@@ -253,7 +254,7 @@ async function download(t, url, seed) {
     if (!r.ok) throw new Error('download returned ' + r.status);
     const file = t.id + '.mp4';
     await fsp.writeFile(path.join(VID, file), Buffer.from(await r.arrayBuffer()));
-    t.video = file; t.status = 'succeeded'; t.error = null;
+    t.video = file; t.status = 'succeeded'; t.error = null; queueReview(t);
   } catch (e) {
     t.dlTries = (t.dlTries || 0) + 1; t.error = 'Video is ready but the download failed (' + e.message + '). Retrying.';
     if (t.dlTries >= 6) { t.status = 'failed'; t.error = 'Video was generated but could not be downloaded: ' + e.message; }
@@ -288,6 +289,21 @@ async function readTake(t) {
       else if (ACTIVE.has(d.status) && t.status !== d.status) { t.status = d.status; save(); }
     }
   }
+}
+
+// ---------- automatic review of each finished take ----------
+const reviewing = []; let reviewBusy = false;
+function queueReview(t) {
+  if (t.mock || !t.video) return;
+  if (!SB.hasRouter() || !FFMPEG) { t.review = { status: 'skipped', note: !FFMPEG ? 'Reviews need ffmpeg on the server.' : 'Reviews need an OpenRouter key (OPENROUTER_API_KEY).' }; save(); return; }
+  t.review = { status: 'queued' }; save(); if (!reviewing.includes(t.id)) reviewing.push(t.id); nextReview();
+}
+async function nextReview() {
+  if (reviewBusy) return; const id = reviewing.shift(); if (!id) return; reviewBusy = true;
+  const f = findTake(id);
+  try { if (f) { f.t.review = { status: 'running' }; save(); const r = await SB.reviewTake(f.t, P, { UP, VID, DATA }); const g = findTake(id); if (g) { g.t.review = Object.assign({ status: 'done', at: Date.now(), model: SB.REVIEW_MODEL() }, r); P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4); } } }
+  catch (e) { const g = findTake(id); if (g) g.t.review = { status: 'failed', error: e.message }; }
+  finally { reviewBusy = false; save(); setImmediate(nextReview); }
 }
 
 // ---------- batch ----------
@@ -429,7 +445,13 @@ function autoSequences() {
   }
   finish(); return made;
 }
-const SCENE_FIELDS = ['sequence', 'name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'continueFrom', 'look', 'audio', 'enhance', 'seed', 'chosen'];
+// Panel text and order come from the page; which still a panel shows and whether it is approved only change through
+// their own requests, so a still that finishes while you edit is never overwritten by an older copy of the panel.
+function keepStills(s, incoming) {
+  const old = {}; for (const x of s.panels || []) old[x.id] = x;
+  return incoming.map((x) => { const o = x && old[x.id]; return Object.assign({}, x, o ? { still: o.still, stills: o.stills, approved: o.approved } : { still: null, stills: [], approved: false }); });
+}
+const SCENE_FIELDS = ['sequence', 'panels', 'overview', 'startOnStill', 'name', 'episode', 'duration', 'mode', 'prompt', 'voiceover', 'firstFrame', 'lastFrame', 'refs', 'notes', 'exclude', 'asked', 'continueFrom', 'look', 'audio', 'enhance', 'seed', 'chosen'];
 function cleanScene(s) {
   for (const [k, max] of [['name', 200], ['prompt', 20000], ['voiceover', 5000]]) s[k] = (typeof s[k] === 'string' ? s[k] : s[k] == null || typeof s[k] === 'object' ? '' : String(s[k])).slice(0, max);
   s.seed = s.seed == null || typeof s.seed === 'object' ? '' : String(s.seed).trim().slice(0, 20);
@@ -441,6 +463,10 @@ function cleanScene(s) {
   for (const k of ['firstFrame', 'lastFrame']) if (s[k] && !(P.media[s[k]] && P.media[s[k]].kind === 'image')) s[k] = null;
   s.continueFrom = !!s.continueFrom; const look = {}; for (const k in SH.LOOK) if (s.look && SH.LOOK[k][1].includes(s.look[k])) look[k] = s.look[k]; s.look = look;
   if (!(typeof s.sequence === 'string' && P.sequences[s.sequence])) s.sequence = null;
+  s.overview = typeof s.overview === 'string' ? s.overview.replace(/\s+/g, ' ').trim().slice(0, 600) : ''; s.startOnStill = s.startOnStill !== false;
+  const isStill = (id) => typeof id === 'string' && P.media[id] && P.media[id].kind === 'image';
+  s.panels = (Array.isArray(s.panels) ? s.panels : []).slice(0, 20).map((p) => { const c = SB.cleanPanel(p || {}, uid); if (!isStill(c.still)) c.still = null; c.stills = c.stills.filter(isStill); if (c.still && !c.stills.includes(c.still)) c.stills.push(c.still); if (!c.still) c.approved = false; return c; });
+  if (s.panels.length) s.duration = SH.panelSeconds(s); // the clip is as long as its panels
   if (!['auto', 'text', 'frames', 'references'].includes(s.mode)) s.mode = 'auto';
   if (!['default', 'on', 'off'].includes(s.enhance)) s.enhance = 'default';
   if (s.chosen && !s.takes.some((t) => t.id === s.chosen)) s.chosen = null;
@@ -475,16 +501,17 @@ const server = http.createServer(async (req, res) => {
 
     let m;
     if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
-    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
+    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js|board\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
     if (M === 'GET' && p === '/vendor/richtext.js') return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'richtext.js'), true); // the text editor (TipTap), bundled into one file
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
-    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: llm.available() ? 'ai' : 'builtin' } });
+    if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: llm.available() ? 'ai' : 'builtin', stills: SB.hasRouter(), stillModel: SB.STILL_MODEL(), reviews: SB.hasRouter() && FFMPEG, reviewModel: SB.REVIEW_MODEL() } });
 
     if (M === 'PATCH' && p === '/api/project') {
       const b = await readJson(req);
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
       if (typeof b.story === 'string') P.story = b.story.slice(0, 8000);
+      if (typeof b.boardFirst === 'boolean') P.boardFirst = b.boardFirst;
       if (typeof b.always === 'string') P.always = b.always.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n').slice(0, 1200); // lines added to every scene of the series // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
@@ -504,6 +531,40 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req); const set = b.set || {}; let n = 0;
       for (const id of b.ids || []) { const s = sceneById(id); if (!s) continue; for (const k of ['episode', 'duration', 'audio', 'enhance', 'mode', 'sequence']) if (k in set) s[k] = set[k]; cleanScene(s); n++; }
       save(); return send(res, 200, { changed: n });
+    }
+    // ----- the storyboard -----
+    if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/panels\/draft$/))) { // proposes panels from the scene's description and keeps them; the stills are not touched
+      const s = sceneById(m[1]); if (!s) return send(res, 404, { error: 'Scene not found.' });
+      const b = await readJson(req); if (s.panels.length && !b.replace) return send(res, 400, { error: 'This scene already has panels.' });
+      try {
+        const r = await SB.draftPanels(s, P, uid), t = sceneById(m[1]); if (!t) return send(res, 404, { error: 'Scene not found.' });
+        t.panels = r.panels; if (r.overview) t.overview = r.overview; cleanScene(t); save();
+        return send(res, 200, { scene: t, engine: r.engine, lost: r.lost });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/panels\/([\w]+)\/still$/))) { // a new still for one panel, drawn from the same references the video uses
+      const s = sceneById(m[1]), pn = s && s.panels.find((x) => x.id === m[2]); if (!pn) return send(res, 404, { error: 'Panel not found.' });
+      if (!pn.action.trim() && !pn.dialogue.length) return send(res, 400, { error: 'Describe what this panel shows first.' });
+      try {
+        const r = await SB.makeStill(s, pn, P, { UP }), id = uid('m_'), file = id + r.ext;
+        await fsp.writeFile(path.join(UP, file), r.buf);
+        P.media[id] = { file, name: `Still: ${s.name || 'scene'}, panel ${s.panels.indexOf(pn) + 1}`, mime: r.mime, kind: 'image', bytes: r.buf.length, duration: null, assetId: null, panelOf: pn.id, cost: r.cost, refs: r.refs };
+        P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4);
+        const t = sceneById(m[1]), q = t && t.panels.find((x) => x.id === m[2]); // the scene may have changed while the picture was made
+        if (q) { q.stills = (q.stills || []).concat(id).slice(-8); q.still = id; q.approved = false; }
+        save(); return send(res, 200, { panel: q || null, media: P.media[id], id, cost: r.cost });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/panels\/([\w]+)\/pick$/))) { // show an earlier still, and approve or unapprove the one shown
+      const s = sceneById(m[1]), pn = s && s.panels.find((x) => x.id === m[2]); if (!pn) return send(res, 404, { error: 'Panel not found.' });
+      const b = await readJson(req);
+      if (typeof b.still === 'string') { if (!pn.stills.includes(b.still)) return send(res, 400, { error: 'That still does not belong to this panel.' }); if (pn.still !== b.still) { pn.still = b.still; pn.approved = false; } }
+      if (typeof b.approved === 'boolean') { if (b.approved && b.forStill && b.forStill !== pn.still) return send(res, 409, { error: 'The still changed. Look at the new one before approving.' }); pn.approved = b.approved && !!pn.still; }
+      save(); return send(res, 200, { panel: pn });
+    }
+    if (M === 'POST' && (m = p.match(/^\/api\/takes\/([\w]+)\/review$/))) {
+      const f = findTake(m[1]); if (!f || !f.t.video) return send(res, 400, { error: 'Only a finished take with video can be reviewed.' });
+      queueReview(f.t); return send(res, 200, { review: f.t.review });
     }
     // ----- sequences -----
     if (M === 'POST' && p === '/api/sequences') {
@@ -530,7 +591,8 @@ const server = http.createServer(async (req, res) => {
       const first = list[0], uniq = (k) => [...new Set(list.flatMap((s) => s[k] || []))];
       const merged = newScene(Object.assign(JSON.parse(JSON.stringify(first)), { id: uid('s_'), name: `${first.name || 'Scene'} + ${list.length - 1} more`.slice(0, 200), duration: secs, prompt: list.map((s) => String(s.prompt || '').trim()).filter(Boolean).join('\n\n'),
         voiceover: list.map((s) => s.voiceover).filter(Boolean).join('\n'), refs: uniq('refs'), exclude: list.map((s) => s.exclude || []).reduce((a, x) => a.filter((id) => x.includes(id))), asked: uniq('asked'), notes: Object.assign({}, ...list.map((s) => s.notes || {})),
-        lastFrame: null, chosen: null, takes: list.flatMap((s) => s.takes) }));
+        lastFrame: null, chosen: null, takes: list.flatMap((s) => s.takes), overview: '',
+        panels: list.every((s) => (s.panels || []).length) ? list.flatMap((s) => s.panels) : [] })); // panels carry over only when every scene has them, so the clip length stays right
       P.scenes.splice(at, list.length, merged); cleanScene(merged); trash = null; save(); return send(res, 200, { scene: merged });
     }
     if (M === 'POST' && p === '/api/undo-delete') {
@@ -540,7 +602,7 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = p.match(/^\/api\/scenes\/([\w]+)$/))) {
       const s = sceneById(m[1]); if (!s) return send(res, 404, { error: 'Scene not found.' });
-      if (M === 'PATCH') { const b = await readJson(req); for (const k of SCENE_FIELDS) if (k in b) s[k] = b[k]; cleanScene(s); save(); return send(res, 200, { ok: true }); }
+      if (M === 'PATCH') { const b = await readJson(req); if (Array.isArray(b.panels)) b.panels = keepStills(s, b.panels); for (const k of SCENE_FIELDS) if (k in b) s[k] = b[k]; cleanScene(s); save(); return send(res, 200, { ok: true }); }
       if (M === 'DELETE') {
         if (s.takes.some((t) => ACTIVE.has(t.status))) return send(res, 400, { error: 'This scene has a take still running.' });
         trash = { scene: s, index: P.scenes.indexOf(s) }; P.scenes.splice(trash.index, 1); save(); return send(res, 200, { ok: true });
