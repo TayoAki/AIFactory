@@ -118,20 +118,24 @@ function stillRefs(scene, panel, project) {
   const subs = project.subjects, q = SH.seqOf(scene, project), text = [panel.action, panel.dialogue.map((d) => d.who + ' ' + d.line).join(' '), panel.onscreen].join(' ');
   const named = []; SH.spans(text, project).forEach((sp) => { if (!named.includes(sp.sid)) named.push(sp.sid); });
   panel.dialogue.forEach((d) => { const sid = Object.keys(subs).find((id) => subs[id].named && SH.forms(subs[id]).includes(d.who.toLowerCase())); if (sid && !named.includes(sid)) named.push(sid); });
-  // the sequence's version of a subject wins (baby Bryson in the apartment, not Bryson at five)
-  const seqRefs = q ? q.refs.filter((id) => subs[id]) : [];
-  const ids = [...seqRefs.filter((id) => subs[id].kind === 'place'), ...named.filter((id) => subs[id] && subs[id].kind !== 'place')];
+  // the sequence's version of a subject wins (baby Bryson in the apartment, not Bryson at five); on a board, its own slots do
+  const seqRefs = scene.board ? [scene.setSid, ...(scene.chars || []).map((c) => c && c.sid)].filter((id) => id && subs[id]) : q ? q.refs.filter((id) => subs[id]) : [];
+  const group = (id) => subs[id].group || subs[id].name;
+  const fromNamed = named.filter((id) => subs[id] && subs[id].kind !== 'place' && !seqRefs.some((r) => r !== id && subs[r].kind === subs[id].kind && group(r) === group(id))); // a look in a slot stands in for the same character
+  const ids = scene.board ? [...seqRefs, ...fromNamed] : [...seqRefs.filter((id) => subs[id].kind === 'place'), ...fromNamed];
   const order = { place: 0, person: 1, prop: 2 }; const list = [...new Set(ids)].filter((id) => SH.subjectMedia(project, id).some((m) => project.media[m.id].kind === 'image')).sort((a, b) => (order[subs[a].kind] ?? 3) - (order[subs[b].kind] ?? 3)).slice(0, 6);
   // the frame before: earlier approved panel in this scene, else the last approved panel of the previous scene in the sequence
   let prev = null; const i = scene.panels.indexOf(panel);
   for (let k = i - 1; k >= 0 && !prev; k--) if (scene.panels[k].approved && scene.panels[k].still && project.media[scene.panels[k].still]) prev = scene.panels[k].still;
   if (!prev && scene.sequence) { const all = project.scenes, at = all.indexOf(scene); for (let k = at - 1; k >= 0 && !prev; k--) { if (all[k].sequence !== scene.sequence) break; const ps = (all[k].panels || []).filter((p) => p.approved && p.still && project.media[p.still]); if (ps.length) prev = ps[ps.length - 1].still; } }
-  return { ids: list, prev };
+  const extra = scene.board && scene.setMedia && project.media[scene.setMedia] && !(scene.setSid && subs[scene.setSid]) ? [scene.setMedia] : []; // a set picture dropped in from the library
+  return { ids: list, prev, extra };
 }
 function stillPrompt(scene, panel, project, refs) {
-  const subs = project.subjects, q = SH.seqOf(scene, project), looks = (q && q.looks) || {}, lines = [];
+  const subs = project.subjects, looks = SH.looksOf(scene, project), lines = [];
   lines.push(`One photoreal film still for a vertical ${project.aspectRatio} TV drama storyboard. A single frame from a movie camera: no text, captions, labels, borders, collage or split panels${panel.onscreen ? `, except the on-screen text given below` : ''}.`);
-  let n = 0; if (refs.ids.length || refs.prev) lines.push('', 'Reference images, in order:');
+  let n = 0; if (refs.ids.length || refs.prev || (refs.extra || []).length) lines.push('', 'Reference images, in order:');
+  (refs.extra || []).forEach(() => { n++; lines.push(`Image ${n}: the set. Keep the layout, furniture, props and look of this place.`); });
   refs.ids.forEach((id) => { const u = subs[id], kind = u.kind || 'person'; n++;
     const use = kind === 'person' ? 'Keep the face, hairstyle and body proportions only. Ignore the clothes, pose and background in the reference; the clothes are given below.' : kind === 'place' ? 'Keep the layout, furniture and look of this place.' : 'Keep its shape, color and markings.';
     lines.push(`Image ${n}: ${u.name}. ${use}${looks[id] ? ' Here: ' + looks[id].replace(/\.?$/, '.') : ''}`); });
@@ -146,6 +150,7 @@ function stillPrompt(scene, panel, project, refs) {
 }
 async function makeStill(scene, panel, project, files) {
   const refs = stillRefs(scene, panel, project), content = [{ type: 'text', text: stillPrompt(scene, panel, project, refs) }];
+  for (const id of refs.extra || []) { const md = project.media[id]; content.push(await imagePart(path.join(files.UP, md.file), md.mime)); }
   for (const id of refs.ids) { const m = SH.subjectMedia(project, id).find((x) => project.media[x.id].kind === 'image'); const md = project.media[m.id]; content.push(await imagePart(path.join(files.UP, md.file), md.mime)); }
   if (refs.prev) { const md = project.media[refs.prev]; content.push(await imagePart(path.join(files.UP, md.file), md.mime)); }
   const { message, cost } = await router({ model: STILL_MODEL(), modalities: ['image', 'text'], image_config: { aspect_ratio: project.aspectRatio }, messages: [{ role: 'user', content }] }, 'still frame');
@@ -153,7 +158,7 @@ async function makeStill(scene, panel, project, files) {
   const m = url && /^data:(image\/[a-z+]+);base64,(.+)$/s.exec(url);
   if (!m) throw new Error('The image model sent no picture back.' + (message.content ? ' It said: ' + String(message.content).slice(0, 200) : ''));
   const ext = m[1] === 'image/png' ? '.png' : m[1] === 'image/webp' ? '.webp' : '.jpg', buf = Buffer.from(m[2], 'base64');
-  return { buf, ext, mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg', cost, refs: refs.ids.map((id) => project.subjects[id].name).concat(refs.prev ? ['previous frame'] : []) };
+  return { buf, ext, mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg', cost, refs: (refs.extra || []).map(() => 'the set').concat(refs.ids.map((id) => project.subjects[id].name), refs.prev ? ['previous frame'] : []) };
 }
 
 // ---------- review ----------
@@ -213,4 +218,56 @@ async function describeImage(file, mime) {
   return { text: text.slice(0, 3000), cost };
 }
 
-module.exports = { draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL, recipe, generateImage, describeImage };
+// ---------- boards from a script, character sheets, posters ----------
+const BOARD_SYSTEM = `You turn one episode of a vertical short drama into storyboard boards for the MAGI-2 video model. Each board becomes ONE generated clip. Reply with JSON only, no prose and no code fences:
+{"boards":[{"name":"","place":"","characters":[""],"outfits":{"Name":""},"set":"","light":"","sound":"","overview":"","panels":[{"seconds":5,"size":"","angle":"","move":"","action":"","dialogue":[{"who":"","how":"","line":""}],"sound":"","onscreen":""}]}]}
+
+- A board is one continuous stretch in one place and time, at most 30 seconds and at most 6 panels (one panel per shot). Its panels' seconds (multiples of 0.5) add up to a whole number from 4 to 30. Join short neighbouring beats in the same place into one board; split a long scene into several boards.
+- "place" is the location's short name (e.g. "Marcus's bedroom"). "characters" are the people who matter most in this board, at most 3, using the cast names exactly when they exist. "outfits" says what each of those characters wears in this board, in a few words, the same for every shot.
+- "set" is one or two sentences: the room or place, its fixed furniture and props, and where the camera stays. "light" is the time and light. "sound" is the ambient sound (no music unless the script asks for it).
+- "size" is one of: ${SIZES.join(', ')}. "angle" is one of: ${ANGLES.join(', ')}, or "". "move" is one of: ${MOVES.join(', ')}, or "".
+- "action" is what the camera sees in the shot, in one or two plain sentences. "dialogue" holds every line spoken in the shot, word for word, never shortened or reworded; "who" is the speaker in capitals (NENE (V.O.) becomes who "NENE", how "V.O."). A long line may be split across two panels at a sentence break.
+- "onscreen" is exact visible text (a note, a title card), or "". Keep every event and every line of the episode; do not invent events, characters or lines.
+
+Decide the shots with these short-drama rules:
+${DRAMA.SHOTS}
+
+${DRAMA.DIALOGUE}
+
+${DRAMA.ACTION}`;
+function fitSeconds(panels) { // whole seconds from 4 to 30: lengthen or shorten shots from the last one back
+  const sum = panels.reduce((n, p) => n + p.seconds, 0); let diff = Math.max(4, Math.min(30, Math.round(sum))) - sum;
+  for (let i = panels.length - 1; i >= 0 && Math.abs(diff) > 0.001; i--) { const p = panels[i], ns = Math.max(0.5, Math.min(15, p.seconds + diff)); diff -= ns - p.seconds; p.seconds = ns; }
+  return panels;
+}
+async function draftBoards(script, project, uid) {
+  script = String(script || '').trim(); if (script.length < 20) throw new Error('This episode has no script to storyboard yet. Paste or upload one first.');
+  let boards = null, engine = 'builtin';
+  if (llm.available()) {
+    const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none yet)';
+    const ask = `Aspect ratio: ${project.aspectRatio}\nCast and places already in the show:\n${cast}${String(project.story || '').trim() ? '\n\nSeries notes (tone and treatment):\n' + String(project.story).trim().slice(0, 2500) : ''}${String(project.always || '').trim() ? '\n\nStyle lines for every clip:\n' + project.always : ''}\n\nEpisode script:\n${script.slice(0, 60000)}`;
+    const j = llm.json(await llm.chat({ system: BOARD_SYSTEM, messages: [{ role: 'user', content: ask }], maxTokens: 16000, what: 'board drafting' }));
+    if (j && Array.isArray(j.boards) && j.boards.length) { boards = j.boards; engine = 'ai'; }
+  }
+  if (!boards) { const { splitScript } = require('./plan.js'); boards = splitScript(script).map((s) => ({ name: s.name, panels: builtinPanels({ prompt: s.prompt, duration: Math.min(30, s.seconds) }) })); }
+  const text = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const out = boards.slice(0, 40).map((b) => {
+    let ps = (Array.isArray(b.panels) ? b.panels : []).map((p) => cleanPanel(p, uid)); if (ps.length > 6) { const keep = ps.slice(0, 5), rest = ps.slice(5); keep.push(Object.assign(rest[0], { seconds: rest.reduce((n, p) => n + p.seconds, 0), action: rest.map((p) => p.action).join(' '), dialogue: rest.flatMap((p) => p.dialogue) })); ps = keep; }
+    return { name: text(b.name, 80), place: text(b.place, 80), characters: (Array.isArray(b.characters) ? b.characters : []).map((x) => text(x, 80)).filter(Boolean).slice(0, 3), outfits: b.outfits && typeof b.outfits === 'object' ? b.outfits : {}, set: text(b.set, 500), light: text(b.light, 300), sound: text(b.sound, 300), overview: text(b.overview, 600), panels: fitSeconds(ps) };
+  }).filter((b) => b.panels.length);
+  return { engine, boards: out, lost: lostLines({ prompt: script }, out.flatMap((b) => b.panels)) };
+}
+const SHEET_PROMPT = (u) => `A character reference sheet for a TV production, photoreal. One image showing the same person four times side by side on a plain light-gray studio background: front view, three-quarter view, side profile, and a full-body standing pose. Neutral expression, even soft studio light, natural skin texture with visible pores, no retouching or beauty filter. Plain, simple clothes (a fitted plain T-shirt and dark jeans) so the clothes do not get in the way. Small plain labels under each view are allowed; no other text.
+The person: ${u.name}${u.note ? '. ' + u.note : ''}.`;
+async function makeSheet(u, project, files, description) {
+  const imgs = SH.subjectMedia(project, Object.keys(project.subjects).find((id) => project.subjects[id] === u)).map((m) => project.media[m.id]).filter((m) => m.kind === 'image').slice(0, 3);
+  return generateImage({ prompt: SHEET_PROMPT(u) + (description ? '\nWhat they look like: ' + description : '') + (imgs.length ? '\nKeep exactly the face, hairstyle and build of the person in the reference photos.' : ''), images: imgs.map((m) => ({ file: m.file, mime: m.mime, label: u.name + '. Keep the face, hairstyle and body proportions.' })), aspect: '16:9' }, files);
+}
+async function makePoster(project, files) {
+  const people = Object.values(project.subjects).filter((u) => u.named && (u.kind || 'person') === 'person').slice(0, 2);
+  const images = []; for (const u of people) { const id = Object.keys(project.subjects).find((k) => project.subjects[k] === u), m = SH.firstImage(project, id); if (m) images.push({ file: project.media[m].file, mime: project.media[m].mime, label: u.name + '. Keep the face and hairstyle.' }); }
+  const prompt = `A streaming-service key art poster for a vertical TV drama, portrait 2:3, cinematic and photoreal, dramatic light, room at the top for a title. Show the title "${project.name}" in bold, clean lettering, and no other text.${project.logline ? '\nThe story: ' + project.logline : ''}${String(project.always || '').trim() ? '\nLook: ' + project.always.replace(/\n/g, ' ') : ''}${people.length ? '\nFeature ' + people.map((u) => u.name).join(' and ') + '.' : ''}`;
+  return generateImage({ prompt, images, aspect: '2:3' }, files);
+}
+
+module.exports = { draftBoards, makeSheet, makePoster, draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL, recipe, generateImage, describeImage };
