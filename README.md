@@ -2,6 +2,23 @@
 
 Make consistent video scenes with Sand.ai's MAGI-2. Add your characters once, describe each scene in plain words, see the price, and generate.
 
+## Shows, episodes and the studio
+
+The app opens on **Home**: your shows as posters, with "Continue" on the last episode you worked on. Your Sand.ai balance and what the show has cost are in the top bar. "Classic view" (top right) keeps the older scene list, editor and storyboard.
+
+- **Add a show** from a script, an idea or blank: a title, logline, format, episode length and the look lines added to every clip. A script is split into episodes at its "EPISODE 101" headings; nothing is generated. A poster can be made with Nano Banana (about $0.04).
+- **The show page** has three tabs. **Episodes**: a card per episode with its storyboard and video progress. **Cast**: characters belong to the show, and each can have several looks (for example "age 20" and "mid-20s"); add photos or make a four-view reference sheet with Nano Banana (about $0.04). Natural, unretouched photos give the most natural faces. **Settings**: format, episode length, look lines, series notes and "video only from an approved storyboard".
+- **Click an episode** to open its studio.
+
+### The episode studio
+
+- **Centre: the boards.** Each board becomes one clip of up to 30 seconds: **6 shot slots**, then **3 character slots** (a cast look and what they wear here), a **set slot**, and the set, light and sound lines. "Draft boards from script" fills them from the episode's script (with an AI key, one call per episode, nothing generated). Older scenes can be turned into boards in one click, filled from their sequences.
+- **Left: the library.** Make a picture from a description (optionally from the board you are on), upload pictures, and drag them onto a shot or the set. The **Script** tab lists the episode's lines; drag one onto a shot and dialogue goes into its lines, anything else into what the camera sees. **Voice-over** lists V.O. lines and recordings; a recording dropped on a board plays over it in the player and the export, and is not sent to the video model.
+- **Right: the cast.** Drag a look onto a character slot, a place onto the set slot.
+- **Each shot:** Draw (from the board's set and characters and the shot before it, about $0.04), Approve, or click it to edit seconds, shot size, angle, movement, action, dialogue, sound and on-screen text.
+- **Generate** a board once every shot is approved. By default a board sends all its pictures with the clip, at most 10 in this order: the set, the characters, then each approved shot, which is exactly MAGI-2's limit for one clip. "Start on shot 1's still" sends that one picture as the first frame instead. "Generate ready boards" does every ready board in the episode.
+- **Bottom: the player.** Plays the whole episode in order: the chosen take where there is video, and the storyboard stills with their dialogue where there is not, with any voice-over recording. Click the bar to jump; the board scrolls into view. **Export** gives the clips as a ZIP, one joined video, or the storyboard as a PDF.
+
 ## Start it
 
 You need Node.js 18 or newer (https://nodejs.org). There is nothing to install.

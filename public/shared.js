@@ -214,9 +214,32 @@
   function boardState(scene) {
     var ps = scene.panels || []; return { panels: ps.length, approved: ps.filter(function (p) { return p.approved && p.still; }).length, stills: ps.filter(function (p) { return p.still; }).length };
   }
+  // ---------- boards: one clip each, with 6 shot slots, 3 character slots and a set slot ----------
+  function firstImage(project, sid) { var m = subjectMedia(project, sid).filter(function (x) { return (project.media[x.id] || {}).kind === 'image'; })[0]; return m ? m.id : null; }
+  function looksOf(scene, project) { // what each person wears here: a board's character outfits, else its sequence's wardrobe
+    if (scene.board) { var o = {}; (scene.chars || []).forEach(function (c) { if (c && c.sid && String(c.outfit || '').trim()) o[c.sid] = c.outfit; }); return o; }
+    var q = seqOf(scene, project); return (q && q.looks) || {};
+  }
+  // The pictures a board sends, at most 10 in this order: the set, the characters, then each approved shot.
+  function boardItems(scene, project) {
+    var subs = project.subjects || {}, media = project.media || {}, items = [], seen = {};
+    var f = function (n) { return (Math.round(n * 2) / 2).toFixed(1); };
+    function add(id, note, sid) { if (!id || seen[id] || !media[id] || !media[id].file || media[id].kind !== 'image' || items.length >= LIMITS.image) return; seen[id] = 1; items.push({ id: id, kind: 'image', label: '@Image' + (items.length + 1), owners: sid ? [{ sid: sid, where: '' }] : [], note: note }); }
+    var setSub = scene.setSid && subs[scene.setSid], setImg = scene.setMedia || (setSub ? firstImage(project, scene.setSid) : null);
+    add(setImg, 'The set' + (setSub ? ', ' + setSub.name : '') + '. Keep the layout, furniture, props and look of this place.', setSub ? scene.setSid : null);
+    (scene.chars || []).forEach(function (c) { var u = c && subs[c.sid]; if (!u) return; add(firstImage(project, c.sid), cap(u.name) + '. Keep the face, hairstyle and body proportions only; ' + (String(c.outfit || '').trim() ? 'the clothes are given in the wardrobe line.' : 'keep the clothes in the reference too.'), c.sid); });
+    var at = 0; (scene.panels || []).forEach(function (p, i) { var a = at; at += Number(p.seconds) || 0; if (p.approved && p.still) add(p.still, 'The storyboard frame for shot ' + (i + 1) + ', ' + f(a) + '\u2013' + f(at) + ' seconds. Match its framing, action, faces, clothes and set.'); });
+    return items;
+  }
   function continuityLines(scene, project, att) {
     var q = seqOf(scene, project), subs = project.subjects || {}, out = [];
-    if (q) {
+    if (scene.board) {
+      if (String(scene.bset || '').trim()) out.push('Set: ' + stop(scene.bset));
+      if (String(scene.blight || '').trim()) out.push('Time and light: ' + stop(scene.blight));
+      var bw = (scene.chars || []).filter(function (c) { return c && subs[c.sid] && String(c.outfit || '').trim(); }).map(function (c) { return cap(subs[c.sid].name) + ': ' + stop(c.outfit); });
+      if (bw.length) out.push('Wardrobe, the same in every shot. ' + bw.join(' '));
+      if (String(scene.bsound || '').trim()) out.push('Sound: ' + stop(scene.bsound));
+    } else if (q) {
       if (String(q.set || '').trim()) out.push('Set: ' + stop(q.set));
       if (String(q.light || '').trim()) out.push('Time and light: ' + stop(q.light));
       var wear = (att || attached(scene, project)).filter(function (id) { return subs[id] && (subs[id].kind || 'person') === 'person' && (q.looks || {})[id]; }).map(function (id) { return cap(subs[id].name) + ': ' + stop(q.looks[id]); });
@@ -226,7 +249,30 @@
     String(project.always || '').split('\n').forEach(function (x) { if (x.trim()) out.push(stop(x)); });
     return out;
   }
+  // A board is sent from its own slots, not from names found in its text.
+  function boardResolve(scene, project) {
+    var subs = project.subjects || {}, errors = [], warnings = [], tips = [], d = Number(scene.duration), ps = scene.panels || [];
+    var first = scene.sendMode === 'first' && ps[0] && ps[0].approved && ps[0].still && hasFile(project, ps[0].still) ? ps[0].still : null;
+    var items = first ? [] : boardItems(scene, project), mode = first ? 'frames' : items.length ? 'references' : 'text';
+    var lines = first ? ['First frame image: the approved storyboard frame for shot 1. Start exactly on it; keep its faces, clothes, set and light for the whole clip.'] : items.map(function (it) { return it.label + ': ' + it.note; });
+    var body = ps.length ? panelPrompt(scene, project) : String(scene.prompt || '');
+    var same = continuityLines(scene, project);
+    var prompt = (lines.length ? lines.join('\n') + '\n\n' : '') + body + (same.length ? '\n\n[Visual and sound continuity]\n' + same.join('\n') : '');
+    if (!Number.isInteger(d) || d < 4 || d > 30) errors.push(ps.length ? 'The shots add up to ' + panelSeconds(scene) + ' s. A clip must be a whole number of seconds from 4 to 30.' : 'Duration must be a whole number from 4 to 30 seconds.');
+    if (!ps.length) errors.push('Add at least one shot to this board.');
+    if (ps.length > 6) errors.push('A board holds at most 6 shots; this one has ' + ps.length + '.');
+    if (prompt.length > 20000) errors.push('The prompt is over 20,000 characters.');
+    if (project.boardFirst !== false && ps.length) { var bs = boardState(scene); if (bs.approved < bs.panels) errors.push('Storyboard first: ' + bs.approved + ' of ' + bs.panels + ' shots have an approved still.'); }
+    var chars = (scene.chars || []).map(function (c) { return c && c.sid; }).filter(function (id) { return subs[id]; });
+    var named = []; ps.forEach(function (p) { spans([p.action, (p.dialogue || []).map(function (x) { return x.who + ' ' + x.line; }).join(' ')].join(' '), project).forEach(function (sp) { var u = subs[sp.sid]; if (u && (u.kind || 'person') === 'person' && chars.indexOf(sp.sid) < 0 && named.indexOf(sp.sid) < 0 && !chars.some(function (c) { return (subs[c].group || subs[c].name) === (u.group || u.name); })) named.push(sp.sid); }); });
+    if (named.length) warnings.push(named.map(function (id) { return cap(subs[id].name); }).join(', ') + (named.length > 1 ? ' are' : ' is') + ' in the shots but not in a character slot, so ' + (named.length > 1 ? 'their looks' : 'the look') + ' may drift.');
+    var bare = chars.filter(function (id) { return !firstImage(project, id); }); if (bare.length) tips.push({ type: 'addFile', sids: bare, text: bare.map(function (id) { return cap(subs[id].name); }).join(', ') + (bare.length > 1 ? ' have' : ' has') + ' no picture yet, so ' + (bare.length > 1 ? 'they are' : 'it is') + ' described in words only.' });
+    if (scene.seed !== '' && scene.seed != null && !/^\d+$/.test(String(scene.seed))) errors.push('Seed must be a whole number or empty.');
+    var tl = timeline(prompt, d); tl.issues.forEach(function (x) { warnings.push(x); });
+    return { mode: mode, prompt: prompt, media: items, errors: errors, warnings: warnings, tips: tips, fixes: [], timeline: tl, lines: lines, attached: (scene.setSid && subs[scene.setSid] ? [scene.setSid] : []).concat(chars), firstFrame: first, lastFrame: null, continued: false };
+  }
   function resolve(scene, project) {
+    if (scene.board) return boardResolve(scene, project);
     var cont = continuity(scene, project), original = scene, board = hasPanels(scene), still = startStill(scene, project);
     if (board) scene = Object.assign({}, scene, { prompt: panelPrompt(scene, project) });
     if (cont && cont.frame) scene = Object.assign({}, scene, { firstFrame: cont.frame, mode: 'frames' });
@@ -339,6 +385,6 @@
     return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame) };
   }
 
-  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
+  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, boardItems: boardItems, looksOf: looksOf, firstImage: firstImage, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);
