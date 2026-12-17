@@ -24,6 +24,16 @@ async function router(body, what) {
   return { message: m, cost: Number(j.usage && j.usage.cost) || 0 };
 }
 
+async function routerBalance() { // what is left: the account's credits, or the key's own limit if that is lower
+  const base = (process.env.OPENROUTER_API_BASE || 'https://openrouter.ai/api/v1').replace(/\/$/, ''), h = { Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY };
+  const get = async (u) => { const r = await fetch(base + u, { headers: h, signal: AbortSignal.timeout(8000) }); return r.ok ? (await r.json()).data || {} : null; };
+  const [c, k] = await Promise.all([get('/credits').catch(() => null), get('/key').catch(() => null)]);
+  const vals = [];
+  if (c && c.total_credits != null) vals.push(Number(c.total_credits) - Number(c.total_usage || 0));
+  if (k && k.limit_remaining != null) vals.push(Number(k.limit_remaining));
+  return vals.length ? +Math.min(...vals).toFixed(2) : null;
+}
+
 // ---------- panels ----------
 const SIZES = SH.LOOK.size[1], ANGLES = SH.LOOK.angle[1], MOVES = SH.LOOK.move[1];
 function sizeFrom(text) {
@@ -270,4 +280,4 @@ async function makePoster(project, files) {
   return generateImage({ prompt, images, aspect: '2:3' }, files);
 }
 
-module.exports = { draftBoards, makeSheet, makePoster, draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL, recipe, generateImage, describeImage };
+module.exports = { routerBalance, draftBoards, makeSheet, makePoster, draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL, recipe, generateImage, describeImage };

@@ -389,7 +389,7 @@ function receiveFile(req, file, maxBytes) {
     req.pipe(out);
   });
 }
-const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+const MIME = { '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 function serveFile(req, res, file, noStore) {
   fs.stat(file, (e, st) => {
@@ -463,7 +463,7 @@ function addSubjectNamed(name, kind) { // finds a cast entry by name, or adds on
   const hit = Object.keys(P.subjects).find((id) => P.subjects[id].named && (SH.forms(P.subjects[id]).includes(low) || (P.subjects[id].group || '').toLowerCase() === low)); if (hit) return hit;
   const id = uid('u_'); kind = SH.KINDS[kind] ? kind : 'person'; P.subjects[id] = { tag: '', name: String(name).trim().slice(0, 80), kind, aliases: '', note: SH.KINDS[kind][1], named: true, media: [] }; P.subjects[id].tag = uniqueTag(name, id); return id;
 }
-let balanceCache = { at: 0, value: null };
+let balanceCache = { at: 0, value: null, router: null };
 // A sequence: scenes in one place and time that share references (in a fixed order), a set line, light, wardrobe and sound.
 function cleanSequence(q) {
   const text = (x, n) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -555,6 +555,7 @@ const server = http.createServer(async (req, res) => {
     if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
     if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js|board\.js|canvas\.js|studio\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
     if (M === 'GET' && p === '/vendor/richtext.js') return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'richtext.js'), true); // the text editor (TipTap), bundled into one file
+    if (M === 'GET' && (m = p.match(/^\/vendor\/fonts\/(commissioner|crimson-pro|spline-sans-mono)\.woff2$/))) { res.setHeader('Cache-Control', 'public, max-age=604800'); return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'fonts', m[1] + '.woff2')); } // the studio's three fonts (SIL Open Font License)
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
     if (M === 'GET' && p === '/api/state') return send(res, 200, { project: P, config: { hasKey: !!KEY, mock: MOCK, model: MODEL, login: !!PASSWORD, hosted: HOSTED, ffmpeg: FFMPEG, canUndo: !!trash, refineEngine: llm.available() ? 'ai' : 'builtin', stills: SB.hasRouter(), stillModel: SB.STILL_MODEL(), reviews: SB.hasRouter() && FFMPEG, reviewModel: SB.REVIEW_MODEL() } });
@@ -624,10 +625,13 @@ const server = http.createServer(async (req, res) => {
       queueReview(f.t); return send(res, 200, { review: f.t.review });
     }
     // ----- shows, episodes, boards -----
-    if (M === 'GET' && p === '/api/balance') { // Sand.ai's balance, read at most once a minute
-      if (MOCK || !KEY) return send(res, 200, { balance: null });
-      if (Date.now() - balanceCache.at > 60000) { try { const r = await sand('GET', '/v1/balance'); balanceCache = { at: Date.now(), value: r.data && r.data.availableBalance != null ? Number(r.data.availableBalance) : null }; } catch (e) { balanceCache = { at: Date.now(), value: null }; } }
-      return send(res, 200, { balance: balanceCache.value });
+    if (M === 'GET' && p === '/api/balance') { // Sand.ai's and OpenRouter's balances, read at most once a minute
+      if (Date.now() - balanceCache.at > 60000) {
+        balanceCache = { at: Date.now(), value: null, router: null };
+        if (!MOCK && KEY) { try { const r = await sand('GET', '/v1/balance'); balanceCache.value = r.data && r.data.availableBalance != null ? Number(r.data.availableBalance) : null; } catch (e) { /* shown as unknown */ } }
+        if (SB.hasRouter()) balanceCache.router = await SB.routerBalance().catch(() => null);
+      }
+      return send(res, 200, { balance: balanceCache.value, router: balanceCache.router });
     }
     if (M === 'POST' && p === '/api/shows/poster') {
       try { const r = await SB.makePoster(P, { UP }), id = uid('m_'), file = id + r.ext; await fsp.writeFile(path.join(UP, file), r.buf);
@@ -932,10 +936,10 @@ const server = http.createServer(async (req, res) => {
         if (!SHELVED.test(f)) continue;
         try { const j = JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')), sc = Array.isArray(j.scenes) ? j.scenes : [];
           const pf = j.poster && j.media && j.media[j.poster] ? j.media[j.poster].file : null;
-          list.push({ file: f, poster: pf, logline: String(j.logline || ''), episodeCount: Math.max(Object.keys(j.episodes || {}).length, new Set(sc.map((s) => s.episode)).size), name: String(j.name || 'Untitled project'), scenes: sc.length, episodes: new Set(sc.map((s) => s.episode)).size, cast: Object.keys(j.subjects || {}).length, done: sc.filter((s) => s.chosen).length, savedAt: fs.statSync(path.join(DATA, f)).mtimeMs }); } catch (e) { /* not a project file */ }
+          list.push({ file: f, poster: pf, logline: String(j.logline || ''), aspectRatio: String(j.aspectRatio || '9:16'), look: String(j.always || '').split('\n')[0].slice(0, 120), episodeCount: Math.max(Object.keys(j.episodes || {}).length, new Set(sc.map((s) => s.episode)).size), name: String(j.name || 'Untitled project'), scenes: sc.length, episodes: new Set(sc.map((s) => s.episode)).size, cast: Object.values(j.subjects || {}).filter((u) => u && u.named).length, done: sc.filter((s) => s.chosen).length, savedAt: fs.statSync(path.join(DATA, f)).mtimeMs }); } catch (e) { /* not a project file */ }
       }
       list.sort((a, b) => b.savedAt - a.savedAt);
-      return send(res, 200, { current: { poster: P.poster && P.media[P.poster] ? P.media[P.poster].file : null, logline: P.logline, episodeCount: Object.keys(P.episodes).length, name: P.name, scenes: P.scenes.length, episodes: new Set(P.scenes.map((s) => s.episode)).size, cast: Object.keys(P.subjects).length, done: P.scenes.filter((s) => s.chosen).length }, others: list });
+      return send(res, 200, { current: { poster: P.poster && P.media[P.poster] ? P.media[P.poster].file : null, logline: P.logline, aspectRatio: P.aspectRatio, look: String(P.always || '').split('\n')[0].slice(0, 120), episodeCount: Object.keys(P.episodes).length, name: P.name, scenes: P.scenes.length, episodes: new Set(P.scenes.map((s) => s.episode)).size, cast: Object.values(P.subjects).filter((u) => u.named).length, done: P.scenes.filter((s) => s.chosen).length }, others: list });
     }
     if (M === 'POST' && p === '/api/projects/open') { // swap: the open project is put away, the chosen one comes back
       const b = await readJson(req), file = String(b.file || '');
