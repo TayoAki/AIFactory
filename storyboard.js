@@ -93,7 +93,7 @@ async function draftPanels(scene, project, uid) {
   let out = null, engine = 'builtin';
   if (llm.available()) {
     const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none)';
-    const same = SH.continuityLines(scene, project);
+    const same = SH.cameraLines(scene, project).concat(SH.continuityLines(scene, project));
     const ask = `Clip length: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast:\n${cast}${same.length ? '\n\nWhat stays the same in this sequence (shots must agree with it):\n' + same.join('\n') : ''}${String(project.story || '').trim() ? '\n\nSeries notes (tone and treatment):\n' + String(project.story).trim().slice(0, 2500) : ''}\n\nScene:\n${scene.prompt}`;
     try {
       const j = llm.json(await llm.chat({ system: PANEL_SYSTEM, messages: [{ role: 'user', content: ask }], maxTokens: 6000, what: 'storyboard' }));
@@ -142,6 +142,8 @@ function stillPrompt(scene, panel, project, refs) {
   if (panel.onscreen) lines.push(`The only text visible in the frame, exactly: "${panel.onscreen}"`);
   const same = SH.continuityLines(scene, project).filter((x) => !/^Sound:|musical score|subtitles|captions/i.test(x));
   if (same.length) lines.push('', ...same);
+  const cam = SH.cameraLines(scene, project); // the film's one camera, so stills match the clips and each other
+  if (cam.length) lines.push('', ...cam);
   return lines.join('\n');
 }
 async function makeStill(scene, panel, project, files) {

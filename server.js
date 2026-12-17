@@ -122,7 +122,7 @@ function normalize() {
   if (!P.subjects) migrateV1();
   P.scenes = Array.isArray(P.scenes) ? P.scenes : []; P.rates = P.rates || { realtime: 0.08, batch: 0.05 }; P.aspectRatio = P.aspectRatio || '9:16'; P.pricingMode = P.pricingMode || 'realtime'; P.name = P.name || 'Untitled project';
   P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
-  P.sequences = P.sequences && typeof P.sequences === 'object' ? P.sequences : {}; P.always = typeof P.always === 'string' ? P.always : '';
+  P.sequences = P.sequences && typeof P.sequences === 'object' ? P.sequences : {}; P.always = typeof P.always === 'string' ? P.always : ''; P.camera = cleanCamera(P.camera);
   for (const id of Object.keys(P.sequences)) cleanSequence(P.sequences[id]);
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
@@ -418,10 +418,12 @@ async function zipTo(res, entries) {
   for (const c of central) { const h = Buffer.alloc(46); h.writeUInt32LE(0x02014b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(20, 6); h.writeUInt16LE(0x0808, 8); h.writeUInt32LE(0x00210000, 12); h.writeUInt32LE(c.crc, 16); h.writeUInt32LE(c.size, 20); h.writeUInt32LE(c.size, 24); h.writeUInt16LE(c.name.length, 28); h.writeUInt32LE(c.at, 42); await w(Buffer.concat([h, c.name])); }
   const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length, 8); end.writeUInt16LE(central.length, 10); end.writeUInt32LE(offset - start, 12); end.writeUInt32LE(start, 16); res.end(end);
 }
-// A sequence: scenes in one place and time that share references (in a fixed order), a set line, light, wardrobe and sound.
+// The film's one camera look: only the known fields, as short plain text.
+function cleanCamera(c) { const out = {}; for (const [k] of SH.CAMERA) { const v = c && typeof c[k] === 'string' ? c[k].replace(/\s+/g, ' ').trim().slice(0, 120) : ''; if (v) out[k] = v; } return out; }
+// A sequence: scenes in one place and time that share references (in a fixed order), a set line, background life, light, wardrobe and sound.
 function cleanSequence(q) {
   const text = (x, n) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, n);
-  q.name = text(q.name, 80) || 'Sequence'; q.set = text(q.set, 500); q.light = text(q.light, 300); q.sound = text(q.sound, 300);
+  q.name = text(q.name, 80) || 'Sequence'; q.set = text(q.set, 500); q.life = text(q.life, 300); q.light = text(q.light, 300); q.sound = text(q.sound, 300);
   q.refs = [...new Set((Array.isArray(q.refs) ? q.refs : []).filter((id) => P.subjects[id]))].slice(0, 16);
   const looks = {}; for (const id in q.looks && typeof q.looks === 'object' ? q.looks : {}) if (P.subjects[id] && text(q.looks[id], 400)) looks[id] = text(q.looks[id], 400); q.looks = looks;
   return q;
@@ -512,6 +514,8 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
       if (typeof b.story === 'string') P.story = b.story.slice(0, 8000);
       if (typeof b.boardFirst === 'boolean') P.boardFirst = b.boardFirst;
+      if (typeof b.checklistFirst === 'boolean') P.checklistFirst = b.checklistFirst; // the ready-to-generate checklist must be complete before a clip is generated
+      if (b.camera && typeof b.camera === 'object') P.camera = cleanCamera(b.camera); // one camera look for the whole film
       if (typeof b.always === 'string') P.always = b.always.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n').slice(0, 1200); // lines added to every scene of the series // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
@@ -576,7 +580,7 @@ const server = http.createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/sequences\/([\w]+)$/))) {
       const q = P.sequences[m[1]]; if (!q) return send(res, 404, { error: 'Sequence not found.' });
       if (M === 'PATCH') {
-        const b = await readJson(req); for (const k of ['name', 'set', 'light', 'sound', 'refs', 'looks']) if (k in b) q[k] = b[k]; cleanSequence(q);
+        const b = await readJson(req); for (const k of ['name', 'set', 'life', 'light', 'sound', 'refs', 'looks']) if (k in b) q[k] = b[k]; cleanSequence(q);
         if (Array.isArray(b.scenes)) for (const s of P.scenes) { if (b.scenes.includes(s.id)) s.sequence = m[1]; else if (s.sequence === m[1]) s.sequence = null; }
         save(); return send(res, 200, { sequence: q });
       }
@@ -682,6 +686,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (typeof b.kind === 'string' && SH.KINDS[b.kind]) { if (!s.note || s.note === SH.KINDS[s.kind][1]) s.note = s.named ? SH.KINDS[b.kind][1] : ''; s.kind = b.kind; }
         if (typeof b.aliases === 'string') s.aliases = b.aliases.slice(0, 200);
+        if (typeof b.voice === 'string') s.voice = b.voice.replace(/\s+/g, ' ').trim().slice(0, 300); // how they sound: accent, origin, age
         if (Array.isArray(b.keep) || Array.isArray(b.leave)) { // ticked choices rewrite the note in the guide's form
           s.keep = (Array.isArray(b.keep) ? b.keep : s.keep || []).filter((x) => (SH.KEEP[s.kind] || []).includes(x)); s.leave = (Array.isArray(b.leave) ? b.leave : s.leave || []).filter((x) => (SH.LEAVE[s.kind] || []).includes(x));
           s.note = SH.composeNote(s.kind, s.keep, s.leave);
@@ -797,7 +802,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
       shelve();
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: '' };
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: '', camera: {} };
       trash = null; save(); return send(res, 200, { ok: true });
     }
 

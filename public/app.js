@@ -240,6 +240,7 @@ function renderEditor() {
       <button class="btn primary" data-act="gen" id="ed-gen"></button>
     </div>
     <div class="ed-body one">
+      <div id="ed-check"></div>
       <div id="ed-issues"></div>
       <div class="pwrap"><textarea id="prompt" data-rich="prompt" data-f="prompt" spellcheck="true" placeholder="Describe what happens in this scene. Use your characters' names and they are recognized automatically.">${esc(s.prompt)}</textarea></div>
       <div class="chips" id="chips"></div>
@@ -255,7 +256,7 @@ function renderEditor() {
           <label>Seed <input type="text" data-f="seed" value="${esc(s.seed)}" placeholder="random"></label>
           <span>Outline: <button class="btn small" data-act="tpl" data-t="basic">Basic</button> <button class="btn small" data-act="tpl" data-t="timeline">Timed shots</button></span>
         </div></div>
-        <div class="sect"><h3>Camera and look <span class="mini" style="text-transform:none;letter-spacing:0">only what you pick is added to the prompt</span></h3><div class="looks">${Object.keys(SH.LOOK).map((k) => `<label>${SH.LOOK[k][0]}<select data-look="${k}"><option value="">Not set</option>${SH.LOOK[k][1].map((v) => `<option ${(s.look || {})[k] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}</div></div>
+        <div class="sect"><h3>Camera and look <span class="mini" style="text-transform:none;letter-spacing:0">only what you pick is added; Lens, Style and Color replace the film camera's for this scene</span></h3><div class="looks">${Object.keys(SH.LOOK).map((k) => `<label>${SH.LOOK[k][0]}<select data-look="${k}"><option value="">Not set</option>${SH.LOOK[k][1].map((v) => `<option ${(s.look || {})[k] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}</div></div>
         <div class="sect"><h3>Notes per character, for this scene only</h3><div id="ed-refs"></div></div>
         <div class="sect"><h3>Start and end pictures <span class="mini" style="text-transform:none;letter-spacing:0">optional; replaces reference photos</span></h3><div class="frames" id="ed-frames"></div></div>
         <div class="sect"><h3>Voice-over notes <span class="mini" style="text-transform:none;letter-spacing:0">for your edit; never sent</span></h3><textarea rows="4" data-rich="small" data-f="voiceover" style="height:auto">${esc(s.voiceover)}</textarea></div>
@@ -273,16 +274,17 @@ function edDerived(force) {
   const s = cur(); if (!s || !$('#ed-gen')) return;
   const { r, errors, warnings, tips } = issuesOf(s), pl = plan(s), c = costOf(s), p = S.project;
   $('#ed-gen').textContent = `${s.takes.length ? 'Try again' : 'Generate'} · ${money(c)}`; $('#ed-gen').disabled = !!errors.length;
-  $('#ed-gen').title = `${Number(s.duration) || 0} s × ${money(pl.rate)} per second, ${pl.api}`;
+  $('#ed-gen').title = errors.length ? (errors.some((x) => x.startsWith('Checklist: ')) ? 'Finish the items marked NEEDED in "Before you generate" first.' : errors[0]) : `${Number(s.duration) || 0} s × ${money(pl.rate)} per second, ${pl.api}`;
   paintHighlight(s);
   // one box per thing that needs you, each with a button that deals with it
   const qs = SH.questions(s, p), unk = SH.unknownNames(s, p);
+  edCheck(s, r, force);
   if (sig('issues', [errors, warnings, tips, r.fixes, qs, unk]) || force) {
-    let h = '';
-    if (errors.length) h += `<div class="issues bad">${errors.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
+    let h = ''; const own = new Set(r.checklist.items.map((it) => it.detail)), errs = errors.filter((x) => !x.startsWith('Checklist: ')), warns = warnings.filter((x) => !own.has(x));
+    if (errs.length) h += `<div class="issues bad">${errs.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
     for (const q of qs) h += `<div class="issues ask"><p>You wrote "${esc(subj(q.a).name)}" and "${esc(subj(q.b).name)}". Are both in this scene?</p><button class="btn small" data-act="q-both" data-a="${q.a}">Yes, both appear</button><button class="btn small" data-act="q-one" data-a="${q.a}">No, only ${esc(subj(q.b).name)}</button></div>`;
     for (const n of unk) h += `<div class="issues ask"><p>"${esc(n)}" looks like a name. Is it a character?</p><button class="btn small" data-act="addname" data-n="${esc(n)}">Add ${esc(n)}</button><button class="btn small" data-act="ignorename" data-n="${esc(n)}">Not a character</button></div>`;
-    if (warnings.length) h += `<div class="issues warn">${warnings.map((x) => `<p>${esc(x)}</p>`).join('')}${r.fixes.map((f, i) => `<button class="btn small" data-act="fix" data-i="${i}">${esc(f.label)}</button>`).join('')}</div>`;
+    if (warns.length || r.fixes.length) h += `<div class="issues warn">${warns.map((x) => `<p>${esc(x)}</p>`).join('')}${r.fixes.map((f, i) => `<button class="btn small" data-act="fix" data-i="${i}">${esc(f.label)}</button>`).join('')}</div>`;
     for (const t of tips) if (t.type === 'addFile') h += `<div class="issues tip"><p>${esc(t.text)}</p>${t.sids.map((sid) => `<button class="btn small" data-act="addphoto" data-sid="${sid}">Add a photo of ${esc(subj(sid).name)}</button>`).join('')}</div>`;
       else if (adv()) h += `<div class="issues tip"><p>${esc(t.text)}</p></div>`;
     $('#ed-issues').innerHTML = h;
@@ -316,6 +318,68 @@ function edDerived(force) {
   } else { strip.hidden = true; $('#tl-text').textContent = ''; }
   edRefs(force); edFrames(force); edTakes(force);
 }
+// ---------- ready to generate: the checklist from the research, ticked from the project itself ----------
+const CK_ICON = { ok: '✓', warn: '!', todo: '○' };
+function ckFix(it) {
+  const f = it.fix; if (!f) return '';
+  const b = (act, label, extra = '') => `<button class="btn small" data-act="${act}" ${extra}>${esc(label)}</button>`;
+  if (f.type === 'camera') return b('ck-camera', 'Set the camera');
+  if (f.type === 'refine') return b('refine', '✨ Refine into timed shots') + b('board', 'Storyboard it');
+  if (f.type === 'duration') return b('ck-dur', `Make the clip ${f.value} s`, `data-v="${f.value}"`);
+  if (f.type === 'addphoto') return f.sids.map((id) => b('addphoto', `Add a picture of ${subj(id).name}`, `data-sid="${id}"`)).join('');
+  if (f.type === 'voice') return f.sids.map((id) => b('ck-voice', `Describe ${subj(id).name}'s voice`, `data-sid="${id}"`)).join('');
+  if (f.type === 'seq') return b('seq', cur() && cur().sequence ? 'Open the sequence' : 'Put it in a sequence');
+  if (f.type === 'sortrefs') return b('ck-sort', 'Put them in order');
+  if (f.type === 'nostill') return b('ck-nostill', 'Send the pictures too');
+  if (f.type === 'board') return b('board', 'Open the storyboard');
+  return '';
+}
+function edCheck(s, r, force) {
+  const cl = r.checklist, p = S.project;
+  if (!sig('check', [cl.items.map((it) => [it.key, it.state, it.detail]), p.checklistFirst, s.sequence]) && !force) return;
+  const groups = [...new Set(cl.items.map((it) => it.group))];
+  const row = (it) => `<li class="cki ${it.state}"><span class="ic">${CK_ICON[it.state]}</span><span class="tx"><b>${esc(it.label)}</b>${it.required && it.state === 'todo' ? ' <span class="req">needed</span>' : ''}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span><span class="fx">${ckFix(it)}</span></li>`;
+  $('#ed-check').innerHTML = `<details class="checkp ${cl.ready ? 'ready' : ''}" ${cl.ready ? '' : 'open'}><summary><b>${cl.ready ? '✓ Ready to generate' : 'Before you generate'}</b> <span class="mini">${cl.done} of ${cl.items.length} done${cl.missing ? ` · ${plural(cl.missing, 'thing')} still needed` : ''}</span></summary>
+    ${groups.map((g) => `<div class="ckg"><div class="h">${esc(g)}</div><ul>${cl.items.filter((it) => it.group === g).map(row).join('')}</ul></div>`).join('')}
+    <label class="mini ckfirst" title="When on, a clip can only be generated once everything marked 'needed' is done"><input type="checkbox" id="ck-first" ${p.checklistFirst !== false ? 'checked' : ''}> Only generate when everything needed is done</label></details>`;
+}
+
+// ---------- the film's one camera ----------
+const CAM_PRESETS = {
+  film: ['Cinema film look', { body: 'ARRI Alexa 35', lens: 'ARRI Signature Prime lenses', focal: '35 mm', depth: 'Shallow depth of field, soft background', texture: 'Fine film grain, soft halation around lights', grade: 'Natural color, rich but not oversaturated' }],
+  nineties: ['1990s 35 mm film', { body: 'Arriflex 535 on 35 mm film', lens: 'Zeiss Super Speed lenses', focal: '35 mm', depth: 'Shallow depth of field', texture: 'Fine film grain, soft halation around lights', grade: 'Muted color, warm practical light, cool blue-green shadows' }],
+  phone: ['Phone (UGC) look', { body: 'Modern smartphone main camera', lens: 'Built-in wide lens', focal: '24 mm', depth: 'Deep focus, everything sharp', texture: 'Light phone sharpening, slight noise in the shadows', grade: 'Natural, slightly cool phone color' }],
+};
+function cameraBtn() { const on = SH.hasCamera(S.project); $('#camerabtn').classList.toggle('on', on); $('#camerabtn').textContent = on ? 'Camera ✓' : 'Camera'; }
+async function openCamera() {
+  const d = $('#dlg'); try { await flush(); } catch (e) { return showError(e); }
+  let draft = Object.assign({}, S.project.camera || {});
+  const prev = () => { const l = SH.cameraLines(null, { camera: draft }); return l.length ? l.join('\n') : 'Nothing yet. Fill in a box or start from one of the looks above.'; };
+  const draw = () => { d.className = ''; $('#dlg-in').innerHTML = `<h2>Camera for the whole film</h2>
+    <p class="hint">Every clip and every storyboard still gets this, so the shots look like they came from one camera. Fill in what you know; empty boxes are left out. A scene's own Lens, Style or Color choice replaces the matching line for that scene.</p>
+    <div class="sqacts"><span class="mini">Start from:</span> ${Object.keys(CAM_PRESETS).map((k) => `<button class="btn small" data-cam-p="${k}">${esc(CAM_PRESETS[k][0])}</button>`).join(' ')}</div>
+    <div class="camgrid">${SH.CAMERA.map(([k, label, eg]) => `<label>${esc(label)}<input type="text" data-cam="${k}" value="${esc(draft[k] || '')}" placeholder="e.g. ${esc(eg)}"></label>`).join('')}</div>
+    <label class="wzl">Written into every prompt</label><pre class="campre" id="cam-prev">${esc(prev())}</pre>
+    <div class="acts"><button class="btn" data-cam-x="clear">Clear</button><span class="grow"></span><button class="btn" data-x="0">Cancel</button><button class="btn primary" data-cam-x="save">Save</button></div>`; };
+  d.onchange = null; d.oncancel = null; d.onkeydown = null;
+  d.oninput = (e) => { const k = e.target.dataset.cam; if (!k) return; draft[k] = e.target.value; $('#cam-prev').textContent = prev(); };
+  d.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) return d.close();
+    if (b.dataset.camP) { draft = Object.assign({}, CAM_PRESETS[b.dataset.camP][1]); return draw(); }
+    if (b.dataset.camX === 'clear') { draft = {}; return draw(); }
+    if (b.dataset.camX !== 'save') return;
+    b.disabled = true;
+    try {
+      await api('PATCH', '/api/project', { camera: draft });
+      const c = {}; for (const [k] of SH.CAMERA) { const v = String(draft[k] || '').replace(/\s+/g, ' ').trim(); if (v) c[k] = v; }
+      S.project.camera = c; cameraBtn(); S.project.scenes.forEach(updateRow); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } totals(); d.close();
+      toast(SH.hasCamera(S.project) ? 'Camera saved. Every clip and still now uses it.' : 'Camera cleared.');
+    } catch (err) { b.disabled = false; showError(err); }
+  };
+  draw(); d.showModal();
+}
+$('#camerabtn').onclick = () => openCamera();
+
 function edRefs(force) {
   const s = cur(), att = R(s).attached;
   if (!sig('refs', [att, att.map((id) => subj(id).name)]) && !force) return;
@@ -422,7 +486,7 @@ $('#editor').addEventListener('change', (e) => {
   if (e.target.id === 'cont') { patchScene(s, { continueFrom: e.target.checked }); if (e.target.checked) captureNeeded(); }
   else if (e.target.dataset.look) patchScene(s, { look: Object.assign({}, s.look, { [e.target.dataset.look]: e.target.value }) });
 });
-$('#editor').addEventListener('change', (e) => { const s = cur(); if (e.target.id === 'attach' && e.target.value && s) patchScene(s, { refs: s.refs.concat(e.target.value), exclude: s.exclude.filter((x) => x !== e.target.value) }); });
+$('#editor').addEventListener('change', (e) => { if (e.target.id === 'ck-first') { S.project.checklistFirst = e.target.checked; api('PATCH', '/api/project', { checklistFirst: e.target.checked }).catch(showError); S.project.scenes.forEach(updateRow); edDerived(true); totals(); return; } const s = cur(); if (e.target.id === 'attach' && e.target.value && s) patchScene(s, { refs: s.refs.concat(e.target.value), exclude: s.exclude.filter((x) => x !== e.target.value) }); });
 $('#editor').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'), s = cur(); if (!b || !s) return; const a = b.dataset.act;
   const tk = b.closest('[data-take]'), t = tk && s.takes.find((x) => x.id === tk.dataset.take);
@@ -443,6 +507,11 @@ $('#editor').addEventListener('click', async (e) => {
     else if (a === 'leaveout') patchScene(s, { refs: s.refs.filter((x) => x !== sid), exclude: s.exclude.includes(sid) ? s.exclude : s.exclude.concat(sid), asked: s.asked.includes(sid) ? s.asked : s.asked.concat(sid) });
     else if (a === 'bringback') patchScene(s, { exclude: s.exclude.filter((x) => x !== sid) });
     else if (a === 'addphoto') chooseFiles(ANY, true, (fs) => addFilesTo(sid, fs));
+    else if (a === 'ck-camera') openCamera();
+    else if (a === 'ck-dur') { const v = Number(b.dataset.v); patchScene(s, { duration: v }); $('#editor [data-f=duration]').value = v; }
+    else if (a === 'ck-voice') { openLibrary(`Describe how ${subj(sid).name} sounds in the Voice box: accent, where they are from, age.`, sid); setTimeout(() => { const f = $(`#lib .card[data-id="${sid}"] [data-lf=voice]`); if (f) f.focus(); }, 300); }
+    else if (a === 'ck-sort') { const q = SH.seqOf(s, S.project), rank = (id) => ({ place: 0, person: 1, prop: 2 })[subj(id).kind] ?? 3; const r = await api('PATCH', '/api/sequences/' + s.sequence, { refs: q.refs.slice().sort((x, y) => rank(x) - rank(y)) }); S.project.sequences[s.sequence] = r.sequence; S.project.scenes.forEach(updateRow); edDerived(true); }
+    else if (a === 'ck-nostill') patchScene(s, { startOnStill: false });
     else if (a === 'addname') { await flush(); const r = await api('POST', '/api/subjects', { name: b.dataset.n }); await sync(); toast(`${b.dataset.n} added. Drop a photo on the card to keep ${b.dataset.n} consistent.`); const c = $(`#cast .cc[data-id="${r.id}"]`); if (c) c.scrollIntoView({ block: 'nearest' }); }
     else if (a === 'ignorename') { S.project.ignoredNames = (S.project.ignoredNames || []).concat(b.dataset.n); await api('PATCH', '/api/project', { ignoredNames: S.project.ignoredNames }); edDerived(); }
     else if (a === 'tpl') {
@@ -640,6 +709,7 @@ function renderLib(focus) {
     return `<div class="card ${u.named ? '' : 'unnamed'}" data-id="${id}">
       <label style="margin-top:0">Name${u.named ? '' : ' <b class="warnt">(required)</b>'}</label><input type="text" data-lf="name" value="${esc(u.name)}" placeholder="How prompts should call it, e.g. Maggie">
       <label>Also called (separate with commas)</label><input type="text" data-lf="aliases" value="${esc(u.aliases || '')}" placeholder="e.g. her cousin, May">
+      ${u.kind === 'person' ? `<label>Voice <span class="mini">accent, where they're from, age; added to every clip they speak in</span></label><input type="text" data-lf="voice" value="${esc(u.voice || '')}" placeholder="e.g. young woman from Atlanta, Georgia, Atlanta accent, quick and confident">` : ''}
       <label>What to keep, and what to leave out</label><input type="text" data-lf="note" value="${esc(u.note)}" placeholder="${esc(SH.KINDS[u.kind][1])}">
       <div class="picks"><span class="h">Keep</span>${SH.KEEP[u.kind].map((k) => `<button data-keep="${k}" class="${(u.keep || []).includes(k) || (!u.keep && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[0])) ? 'on' : ''}">${k}</button>`).join('')}</div>
       <div class="picks"><span class="h">Leave out</span>${SH.LEAVE[u.kind].map((k) => `<button data-leave="${k}" class="${(u.leave || []).includes(k) || (!u.leave && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[1] || '')) ? 'on' : ''}">${k}</button>`).join('')}</div>
@@ -883,7 +953,8 @@ async function openSequences(focusId, sceneId) {
     const q = cur && P().sequences[cur]; if (!q) return '<p class="hint" style="padding:14px">Choose a sequence on the left, make a new one, or let the app group your scenes.</p>';
     const eps = new Set(P().scenes.map((s) => s.episode)).size > 1, rest = Object.keys(P().subjects).filter((id) => subj(id).named && !q.refs.includes(id)).sort((x, y) => subj(x).name.localeCompare(subj(y).name)), pk = packs(cur);
     return `<label class="wzl" style="margin-top:0">Name</label><input type="text" data-q="name" value="${esc(q.name)}">
-      <div class="sqtwo"><div><label class="wzl">The set <span class="mini">the room, its fixed furniture, where the camera stays</span></label><textarea data-q="set" rows="3" placeholder="e.g. Marcus's bedroom. Unmade king bed with a wooden headboard, nightstand with one lamp on the left of the bed. The camera stays on the door side.">${esc(q.set)}</textarea></div>
+      <div class="sqtwo"><div><label class="wzl">The set <span class="mini">the room, its fixed furniture, where the camera stays</span></label><textarea data-q="set" rows="3" placeholder="e.g. Marcus's bedroom. Unmade king bed with a wooden headboard, nightstand with one lamp on the left of the bed. The camera stays on the door side.">${esc(q.set)}</textarea>
+      <label class="wzl">Background life <span class="mini">who or what moves behind the action</span></label><input type="text" data-q="life" value="${esc(q.life || '')}" placeholder="e.g. Two guests hang back in the doorway; a car passes at the end of the street."></div>
       <div><label class="wzl">Time and light</label><input type="text" data-q="light" value="${esc(q.light)}" placeholder="e.g. Night. One warm bedside lamp, deep shadows.">
       <label class="wzl">Sound</label><input type="text" data-q="sound" value="${esc(q.sound)}" placeholder="e.g. Quiet room tone and dialogue only."></div></div>
       <label class="wzl">References, sent with every clip in this order <span class="mini">place first, then people, then props</span></label>
@@ -1137,7 +1208,7 @@ async function sync(quiet) {
   for (const id of [...checked]) if (!scene(id)) checked.delete(id);
   if (quiet) return;
   $('#pname').value = S.project.name; $('#ratio').value = S.project.aspectRatio; $('#r-rt').value = S.project.rates.realtime; $('#r-b').value = S.project.rates.batch;
-  document.title = S.project.name + ' · Scene Grid'; setNotice(); renderList(); renderEditor(); renderCast(); totals(); captureNeeded();
+  document.title = S.project.name + ' · Scene Grid'; setNotice(); cameraBtn(); renderList(); renderEditor(); renderCast(); totals(); captureNeeded();
 }
 // After a change to characters: refresh everything that depends on them without disturbing the prompt box.
 async function softSync() {

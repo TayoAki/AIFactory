@@ -38,13 +38,27 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 
 **Reviews.** Every finished take is checked automatically: one frame per second and the audio go to a review model (`REVIEW_MODEL`, default google/gemini-4-neon) with the prompt the take was made from. It scores the take out of 10, checks every line of dialogue, and lists problems with the second they happen (clothes that change, a room that changes, faces that look off, objects from the wrong era, music where there should be none). The score shows under the take; click it for the details. A review costs about $0.04 and needs an OpenRouter key and ffmpeg on the server. It can miss lip-sync and fast motion, so watch the take too.
 
+## Before you generate: the checklist
+
+Every scene has a "Before you generate" panel above its text. It checks the scene against what a clip needs to come out consistent (the method in `research/rourke-heath/BEFORE_YOU_GENERATE.md`), ticks off what is already there, and gives a button that fixes each thing that is not:
+
+- **Look.** One camera for the whole film: "Camera" at the top sets the camera, lens, focal length, depth of field, texture and color grade once (or start from a cinema, 1990s film or phone look). It is written into every clip and every storyboard still, so the shots look like one camera filmed them. A scene's own Lens, Style or Color choice replaces the matching line for that scene.
+- **Story.** The scene is written as timed shots, and its dialogue fits: about 2 spoken words a second. More and the voices speed up, so the panel offers to lengthen the clip.
+- **Characters.** A picture or sheet of everyone in the scene, and what each one wears, written for the sequence or in the scene's note for them.
+- **Voices.** Everyone who speaks has a voice: the "Voice" box on their card (accent, where they are from, age). It goes into every clip they speak in.
+- **Location.** An empty picture of the place, plus the sequence's time and light and its background life (who moves behind the action).
+- **Props.** A picture or sheet of every prop the scene names.
+- **Generation.** References in the order place, people, props; a warning when a clip that starts on panel 1's still will not send the reference pictures; and the storyboard approvals.
+
+Items marked NEEDED stop the Generate button until they are done; the rest are advice. To generate anyway, untick "Only generate when everything needed is done" at the bottom of the panel.
+
 ## Sequences: keeping clips consistent
 
 Each clip is generated on its own, so anything it is not told gets reinvented: clothes, the room, the light, the music. A sequence is a run of scenes in one place and time, and it gives every clip in it the same things. "Sequences" above the scene list opens them.
 
 - **References in a fixed order.** The place first, then the people, then the props, sent with every clip in the sequence whether or not that scene's text names them.
 - **What each one is here.** A line beside each reference: what a person wears in this sequence, which landmarks of a place to keep. It is written into that reference's note in the same words every time.
-- **The set, the time and light, the sound.** One line each, added to every clip under the guide's "Visual and sound continuity" heading.
+- **The set, the background life, the time and light, the sound.** One line each, added to every clip under the guide's "Visual and sound continuity" heading.
 - **In every scene of the series.** Lines that go on every prompt, such as natural skin texture and no background music.
 
 "Group scenes for me" starts a sequence at each episode, scene heading and newly named place; check what it makes. Two more tools sit on a sequence:

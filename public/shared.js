@@ -29,6 +29,25 @@
     palette: ['Color', ['Warm tungsten', 'Cool blue night', 'Muted and desaturated', 'Saturated and bright', 'Black and white']],
   };
   function lookLines(scene) { var out = [], k = scene.look || {}; for (var key in LOOK) if (k[key]) out.push(LOOK[key][0] + ': ' + k[key] + '.'); return out; }
+  // One camera for the whole film, written into every clip and every storyboard still so the shots cut together as if
+  // filmed on the same camera. A scene's own Lens, Style or Color choice replaces the matching part for that scene.
+  var CAMERA = [
+    ['body', 'Camera', 'ARRI Alexa 35'],
+    ['lens', 'Lens', 'ARRI Signature Prime lenses'],
+    ['focal', 'Focal length', '35 mm'],
+    ['depth', 'Depth of field', 'Shallow depth of field, soft background'],
+    ['texture', 'Texture', 'Fine film grain, soft halation around lights'],
+    ['grade', 'Color grade', 'Muted color, warm skin tones, cool shadows'],
+  ];
+  function hasCamera(project) { var c = project.camera || {}; return CAMERA.some(function (f) { return String(c[f[0]] || '').trim() !== ''; }); }
+  function cameraLines(scene, project) {
+    var c = project.camera || {}, k = (scene && scene.look) || {}, v = function (key) { return String(c[key] || '').trim(); }, out = [];
+    var gear = [v('body'), k.lens ? '' : v('lens'), k.lens ? '' : v('focal'), k.lens ? '' : v('depth')].filter(Boolean);
+    if (gear.length) out.push('Camera for the whole film, the same in every shot: ' + stop(gear.join(', ')));
+    if (v('texture') && !k.style) out.push('Texture: ' + stop(v('texture')));
+    if (v('grade') && !k.palette) out.push('Color grade: ' + stop(v('grade')));
+    return out;
+  }
   // "Start where the last scene ended": the previous scene's chosen take supplies this scene's first frame.
   function continuity(scene, project) {
     if (!scene.continueFrom) return null;
@@ -218,6 +237,7 @@
     var q = seqOf(scene, project), subs = project.subjects || {}, out = [];
     if (q) {
       if (String(q.set || '').trim()) out.push('Set: ' + stop(q.set));
+      if (String(q.life || '').trim()) out.push('Background life: ' + stop(q.life));
       if (String(q.light || '').trim()) out.push('Time and light: ' + stop(q.light));
       var wear = (att || attached(scene, project)).filter(function (id) { return subs[id] && (subs[id].kind || 'person') === 'person' && (q.looks || {})[id]; }).map(function (id) { return cap(subs[id].name) + ': ' + stop(q.looks[id]); });
       if (wear.length) out.push('Wardrobe, the same in every shot. ' + wear.join(' '));
@@ -226,6 +246,99 @@
     String(project.always || '').split('\n').forEach(function (x) { if (x.trim()) out.push(stop(x)); });
     return out;
   }
+  // The spoken lines of a scene: from its panels, or from lines written as SPEAKER (delivery): "line" in its text.
+  var NOT_SPEECH = /text|caption|sign|title|card|reads|label|screen/i;
+  function dialogueOf(scene, project) {
+    var subs = project.subjects || {}, map = tagMap(project), lines = [], speakers = [];
+    function who(name) {
+      name = String(name || '').trim().toLowerCase();
+      if (name.charAt(0) === '@') return map[name.slice(1)] || null;
+      for (var id in subs) if (subs[id].named && forms(subs[id]).indexOf(name) >= 0) return id;
+      return null;
+    }
+    if (hasPanels(scene)) (scene.panels || []).forEach(function (p) { (p.dialogue || []).forEach(function (d) { lines.push({ who: d.who, sid: who(d.who), line: d.line }); }); });
+    else String(scene.prompt || '').split('\n').forEach(function (l) {
+      var m = /^[ \t]*(?:[-*•][ \t]*)?([^:"“\n]{1,40}?)[ \t]*(?:\([^)\n]*\))?[ \t]*:[ \t]*["“]([^"”\n]+)["”]/.exec(l);
+      if (m && !NOT_SPEECH.test(m[1])) lines.push({ who: m[1], sid: who(m[1]), line: m[2] });
+    });
+    lines.forEach(function (x) { if (x.sid && speakers.indexOf(x.sid) < 0) speakers.push(x.sid); });
+    var words = lines.reduce(function (n, x) { return n + (String(x.line).match(/[A-Za-z0-9'\u2019]+/g) || []).length; }, 0);
+    return { lines: lines, speakers: speakers, words: words };
+  }
+
+  // What to have ready before generating a clip (research/rourke-heath/BEFORE_YOU_GENERATE.md), checked from the
+  // project. Each item says what is missing and how to fix it. Required items stop a generation while the project's
+  // "checklist first" setting is on (the default); the rest are advice.
+  var RANK = { place: 0, person: 1, prop: 2 }, WEARS = /outfit|wear|cloth|dress|shirt|blouse|top\b|jacket|jeans|trousers|pants|skirt|coat|suit|hoodie|uniform|sweater|sweatshirt|t-shirt/i;
+  function checklist(scene, project, att) {
+    var subs = project.subjects || {}, media = project.media || {}, q = seqOf(scene, project), items = [];
+    att = att || attached(scene, project);
+    var d = Number(scene.duration) || 0, dl = dialogueOf(scene, project);
+    var kindOf = function (id) { return subs[id].kind || 'person'; }, names = function (ids, start) { return ids.map(function (id, i) { return start && !i ? cap(subs[id].name) : subs[id].name; }).join(', '); };
+    var pic = function (id) { return subjectMedia(project, id).some(function (m) { return (media[m.id].kind || 'image') === 'image'; }); };
+    var rank = function (id) { var r = RANK[kindOf(id)]; return r === undefined ? 3 : r; };
+    function add(group, key, label, ok, detail, fix, required, soft) {
+      items.push({ group: group, key: key, label: label, state: ok ? 'ok' : soft ? 'warn' : 'todo', detail: ok ? '' : detail, fix: ok ? null : fix, required: !!required });
+    }
+    var people = att.filter(function (id) { return subs[id].named && kindOf(id) === 'person'; });
+    var places = att.filter(function (id) { return subs[id].named && kindOf(id) === 'place'; });
+    var props = att.filter(function (id) { return subs[id].named && kindOf(id) === 'prop'; });
+
+    add('Look', 'camera', 'One camera look for the whole film', hasCamera(project),
+      'Set the camera, lens, focal length and grade once. Every clip and still then gets the same look, so the shots cut together.', { type: 'camera' }, true);
+
+    add('Story', 'shots', 'Written as timed shots', hasPanels(scene) || timeline(scene.prompt, d).segments.length > 0,
+      'Break the scene into timed shots, so every beat has its seconds, its camera and its action.', { type: 'refine' }, false);
+    if (dl.words) {
+      var over = dl.words > d * 2.5, fit = Math.max(4, Math.ceil(dl.words / 2));
+      add('Story', 'dialogue', 'Dialogue fits the clip', dl.words <= d * 2,
+        dl.words + ' spoken words in ' + d + ' s. About 2 words a second fit; more and the voices speed up.' + (over ? ' Cut lines or make the clip longer.' : ''),
+        fit <= 30 ? { type: 'duration', value: fit } : { type: 'split' }, over, !over);
+    }
+
+    if (people.length) {
+      var faceless = people.filter(function (id) { return !pic(id); });
+      add('Characters', 'people', 'A picture or sheet of everyone in it', !faceless.length,
+        names(faceless, true) + (faceless.length > 1 ? ' have' : ' has') + ' no picture yet, so the face and clothes change from clip to clip.', { type: 'addphoto', sids: faceless }, true);
+      // Wardrobe can be written once for a sequence, or in this scene's note for the person ("Outfit: red top").
+      var unworn = people.filter(function (id) { return !String(((q && q.looks) || {})[id] || '').trim() && !WEARS.test(String((scene.notes || {})[id] || '')); });
+      add('Characters', 'wardrobe', 'What everyone wears is written down', !unworn.length,
+        'Write what ' + names(unworn) + ' wear' + (unworn.length > 1 ? '' : 's') + (q ? ' in "' + q.name + '". It goes into every clip of the sequence.' : ': in a sequence, so every clip there gets it, or in this scene\u2019s note for them.'),
+        { type: 'seq' }, true);
+    }
+    if (dl.speakers.length) {
+      var mute = dl.speakers.filter(function (id) { return kindOf(id) === 'person' && !String(subs[id].voice || '').trim(); });
+      add('Voices', 'voices', 'A voice for everyone who speaks', !mute.length,
+        'Describe how ' + names(mute) + ' sound' + (mute.length > 1 ? '' : 's') + ': accent, where they are from, age. The same words go into every clip they speak in.', { type: 'voice', sids: mute }, true);
+    }
+
+    var placeless = places.filter(function (id) { return !pic(id); });
+    add('Location', 'place', 'An empty picture of the place', places.length > 0 && !placeless.length,
+      places.length ? names(placeless, true) + (placeless.length > 1 ? ' have' : ' has') + ' no picture yet. An empty picture of the place, with no people, fixes the set and the colors.' : 'Add the place: an empty picture of the location, with no people in it, fixes the set and the colors.',
+      places.length ? { type: 'addphoto', sids: placeless } : { type: 'seq' }, true);
+    add('Location', 'light', 'Time of day and light', !!(q && String(q.light || '').trim()),
+      'Say the time of day and where the light comes from, in the sequence. It keeps the light the same from clip to clip.', { type: 'seq' }, false);
+    add('Location', 'life', 'Background life', !!(q && String(q.life || '').trim()),
+      'Say who or what moves behind the action (passers-by, traffic, other guests), or the scene feels empty.', { type: 'seq' }, false);
+
+    if (props.length) {
+      var bare = props.filter(function (id) { return !pic(id); });
+      add('Props', 'props', 'A picture or sheet of every prop', !bare.length,
+        names(bare, true) + (bare.length > 1 ? ' have' : ' has') + ' no picture yet, so ' + (bare.length > 1 ? 'they change' : 'it changes') + ' from clip to clip or goes missing.', { type: 'addphoto', sids: bare }, true);
+    }
+
+    var refs = q ? (q.refs || []).filter(function (id) { return subs[id]; }) : [];
+    if (refs.length > 1) add('Generation', 'order', 'References in order: place, people, props', refs.every(function (id, i) { return !i || rank(refs[i - 1]) <= rank(id); }),
+      'Send the place first, then the people, then the props, in the same order for every clip.', { type: 'sortrefs' }, false);
+    if (startStill(scene, project) && (scene.panels || []).length > 1 && att.some(pic)) add('Generation', 'still', 'Pictures sent with the clip', false,
+      'The clip starts on panel 1\u2019s approved still, so the reference pictures are not sent. Anyone or anything that first appears later is drawn from the text alone.', { type: 'nostill' }, false, true);
+    if (project.boardFirst !== false) { var bs = boardState(scene); add('Generation', 'board', 'Storyboard stills approved', bs.panels > 0 && bs.approved === bs.panels,
+      bs.panels ? bs.approved + ' of ' + bs.panels + ' panels have an approved still.' : 'Make this scene\u2019s panels and approve a still for each.', { type: 'board' }, true); }
+
+    var open = items.filter(function (it) { return it.required && it.state === 'todo'; });
+    return { items: items, done: items.filter(function (it) { return it.state === 'ok'; }).length, missing: open.length, ready: !open.length };
+  }
+
   function resolve(scene, project) {
     var cont = continuity(scene, project), original = scene, board = hasPanels(scene), still = startStill(scene, project);
     if (board) scene = Object.assign({}, scene, { prompt: panelPrompt(scene, project) });
@@ -264,8 +377,10 @@
     });
 
     // Note lines written from the library for everything that has no hand-written note.
-    var lines = [], firstFor = {};
-    function keep(sid) { var first = !firstFor[sid]; firstFor[sid] = 1; return first ? [stop(subs[sid].note), stop(looks[sid] ? 'In this sequence: ' + looks[sid] : ''), stop(notes[sid])].filter(Boolean).join(' ') : ''; }
+    var lines = [], firstFor = {}, talk = dialogueOf(original, project);
+    // How a character sounds goes with them into every clip they speak in (all of them when a line has no clear speaker).
+    function voiceOf(sid) { var u = subs[sid]; return (u.kind || 'person') === 'person' && String(u.voice || '').trim() && (talk.speakers.indexOf(sid) >= 0 || (talk.words && !talk.speakers.length)) ? 'Voice: ' + stop(u.voice) : ''; }
+    function keep(sid) { var first = !firstFor[sid]; firstFor[sid] = 1; return first ? [stop(subs[sid].note), stop(looks[sid] ? 'In this sequence: ' + looks[sid] : ''), stop(notes[sid]), voiceOf(sid)].filter(Boolean).join(' ') : ''; }
     sl.items.forEach(function (it) {
       var owners = it.owners.filter(function (o) { return !noted[o.sid]; });
       if (!owners.length) return;
@@ -277,7 +392,7 @@
     });
     att.forEach(function (sid) { // subjects that cannot send media still pass on their scene note as plain text
       if (labels[sid] || noted[sid]) return;
-      var fr = mode === 'frames' ? frameOf(sid) : null, n = [stop(looks[sid] ? 'In this sequence: ' + looks[sid] : ''), stop(notes[sid])].filter(Boolean).join(' ');
+      var fr = mode === 'frames' ? frameOf(sid) : null, n = [stop(looks[sid] ? 'In this sequence: ' + looks[sid] : ''), stop(notes[sid]), voiceOf(sid)].filter(Boolean).join(' ');
       if (fr) lines.push(fr + ': ' + cap(subs[sid].name) + '.' + (n ? ' ' + n : ''));
       else if (n) lines.push(cap(subs[sid].name) + ': ' + n);
     });
@@ -292,7 +407,7 @@
       } else prompt = (/^\[[^\]\n]+\][ \t]*$/m.test(prompt) ? '[Reference assets]\n' : '') + lines.join('\n') + '\n\n' + prompt;
     }
 
-    var lk = lookLines(scene);
+    var lk = cameraLines(scene, project).concat(lookLines(scene));
     if (lk.length) prompt = prompt.replace(/\s+$/, '') + '\n\n[Camera and look]\n' + lk.join('\n');
     // What stays the same: the sequence's set, light, wardrobe and sound, then the line for the whole series. The guide
     // collects these under "Visual and sound continuity"; if the prompt already has that section they go into it.
@@ -317,6 +432,9 @@
     }
     if (board && Math.abs(panelSeconds(original) - d) > 0.001) errors.push('The panels add up to ' + panelSeconds(original) + ' s but the clip is ' + d + ' s.');
     if (scene.seed !== '' && scene.seed != null && !/^\d+$/.test(String(scene.seed))) errors.push('Seed must be a whole number or empty.');
+    var cl = checklist(original, project, att);
+    if (project.checklistFirst !== false) cl.items.forEach(function (it) { if (it.required && it.state === 'todo' && it.key !== 'board') errors.push('Checklist: ' + it.detail); });
+    cl.items.forEach(function (it) { if (it.key === 'dialogue' && it.state === 'warn') warnings.push(it.detail); });
     var unnamed = att.filter(function (sid) { return !subs[sid].named; });
     if (unnamed.length) errors.push((unnamed.length > 1 ? unnamed.length + ' attached references need' : 'An attached reference needs') + ' a name before ' + (unnamed.length > 1 ? 'they' : 'it') + ' can be used.');
     ['video', 'audio'].forEach(function (k) {
@@ -336,9 +454,9 @@
     var tl = timeline(scene.prompt, d);
     tl.issues.forEach(function (x) { warnings.push(x); });
     if (tl.end != null && Number.isInteger(tl.end) && tl.end >= 4 && tl.end <= 30 && tl.end !== d) fixes.push({ type: 'duration', value: tl.end, label: 'Set the clip to ' + tl.end + ' s' });
-    return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame) };
+    return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame), checklist: cl };
   }
 
-  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
+  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, CAMERA: CAMERA, hasCamera: hasCamera, cameraLines: cameraLines, dialogueOf: dialogueOf, checklist: checklist, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);
