@@ -1,144 +1,182 @@
-# Episode 1: Smith
+# Episode 1: Silk
 
-- NeNe Leaks, Season 1: *Who's Your Daddy?* · Episode 1 of 5
-- Length: 60 seconds, 13 shots, vertical 9:16 · about 105 spoken words
-- Checked against story-rules.md: shots 3, 4, 10, 11 and 12 were changed so that all five rules pass
-- Source: *Never Make the Same Mistake Twice*, ch 4, "What's My Name?"
-- Every shot: one action, 4–6 seconds, no network or show logos, period-accurate clothes and props, natural skin texture. In 9:16, keep faces in the upper two thirds so captions fit underneath.
+- NeNe Leaks, Season 1: *Silk* · Episode 1 of 5
+- Length: 60 seconds, 13 shots, vertical 9:16 · about 100 spoken words
+- Source: *Never Make the Same Mistake Twice*, ch 7, "What You Won't Do, You'll Do for Love"
+- Checked against story-rules.md: all five rules pass (see the table at the end)
+- Every shot: one action, 4–6 seconds, no nudity, no network or club logos, period-accurate clothes and props, natural skin texture. In 9:16, keep faces in the upper two thirds so captions fit underneath. Call the club "an upscale 1990s gentlemen's club" and keep the camera on faces, heels, stage light and money.
 
 ### Shot 1 · 0:00–0:04 · 4s · HOOK
-- **Place:** a TV studio set, 2008. Black backdrop, hard key light, no logos.
+- **Place:** a fan Q&A, 2009. A small stage with two tall chairs and one spotlight; the crowd is dark.
 - **Camera:** extreme close-up, low angle, snap zoom in.
-- **Action:** NeNe (41) rips open a white envelope in one hard pull, and the result sheet slides out to show "PROBABILITY OF PATERNITY: 0%".
-- **Dialogue:** NENE (V.O., fast and dry): "I found out on national TV my daddy wasn't my daddy."
-- **Sound:** paper tearing, then one low bass hit on "0%".
-- **On screen:** 0%
-- **Why:** the hook is the season's biggest reveal, shown first. Episode 4 pays it off.
+- **Action:** a fan (a woman in her 30s, face in shadow) leans into a handheld microphone.
+- **Dialogue:** FAN (sweet, too casual): "Is it true you used to be an exotic dancer?"
+- **Sound:** the crowd's laughter dies; a short squeal of mic feedback on "dancer."
+- **On screen:** ATLANTA, 2009
+- **Why:** rule 1. Is it true, and how does she know? The answer is held back.
 
 ### Shot 2 · 0:04–0:08 · 4s
-- **Camera:** medium close-up, eye level, locked off.
-- **Action:** NeNe (41) lowers the result sheet and looks straight into the lens, one eyebrow up.
-- **Dialogue:** NENE (to camera, deadpan): "Honey, that wasn't even the first lie."
-- **Sound:** the studio hum cuts out; a rewind whoosh at the end starts the 1986 room tone early (J-cut).
+- **Camera:** medium close-up, eye level, slow push in.
+- **Action:** NeNe (41, short brown hair, full glam, a mic in her hand) freezes mid-laugh, her smile still on and her eyes gone still.
+- **Dialogue:** none.
+- **Sound:** dead silence, then one cough in the crowd.
 - **On screen:** title, NENE LEAKS
-- **Why:** sets the voice of the show: funny on top of the hurt.
+- **Why:** the loudest woman on TV has no answer. The silence holds the question open.
 
 ### Shot 3 · 0:08–0:13 · 5s
-- **Place:** Morris Brown College registration office, Atlanta, 1986. Wood counter, a line of students, fluorescent light.
-- **Camera:** close-up, slightly low angle, slow tilt down from her face to the pen.
-- **Action:** NeNe (18, popped pink Polo collar, Gloria Vanderbilt jeans) writes JOHNSON on the enrollment form in big, careful capitals, smiling as she finishes the last N.
-- **Dialogue:** NENE (V.O., warm): "I kept Daddy's name. It was all I had of him."
-- **Sound:** pen scratching on paper, typewriters, students talking.
-- **On screen:** ATLANTA, 1986
-- **Why:** rule 2: she stays loyal to a father who barely called. Rule 3: from the hook, the viewer already knows he isn't her father.
+- **Place:** a town house kitchen in Hapeville, 1993, morning. A stack of bills, a red PAST DUE notice.
+- **Camera:** close-up, high angle, slow tilt up from her hands to her face.
+- **Action:** NeNe (25, short black Halle Berry cut) slides her last folded twenties into an envelope marked "TUITION — BRYSON," next to the past-due notice.
+- **Dialogue:** NENE (V.O.): "My baby was staying in that private school. Rent could wait."
+- **Sound:** a cartoon playing in the next room.
+- **On screen:** ATLANTA, 1993
+- **Why:** rule 2. Her son comes first, and she is about to be punished for it.
 
-### Shot 4 · 0:13–0:17 · 4s
-- **Camera:** medium shot over NeNe's shoulder, eye level, locked off.
-- **Action:** the Registrar (a woman in her 50s, cat-eye glasses) slides the form back across the counter with one finger on the empty "BIRTH CERTIFICATE" box.
-- **Dialogue:** REGISTRAR (flat): "No birth certificate, no classes."
-- **Sound:** the form scrapes across the wood.
-- **Why:** but: her proud signature gets a no. The empty box keeps the key paper in frame.
+### Shot 4 · 0:13–0:18 · 5s
+- **Place:** the town house front door.
+- **Camera:** medium shot, low angle from inside the hall, so the super fills the doorway.
+- **Action:** the super (a Black man in his 50s, work shirt, clipboard) pounds his fist on the door frame.
+- **Dialogue:** SUPER (fed up): "You-all are going to get put out. You have to pay the rent!"
+- **Sound:** three heavy knocks.
+- **Why:** but. The kindness costs her the roof. The low angle gives him the power.
 
-### Shot 5 · 0:17–0:22 · 5s
-- **Place:** a dorm hallway at night, a pay phone on a cinderblock wall.
-- **Camera:** medium shot, slightly high angle, handheld.
-- **Action:** NeNe (18), the receiver at her ear, presses her forehead against the wall beside the pay phone.
-- **Dialogue:** NENE (urgent): "Mama, I need my birth certificate. Like, right now."
-- **Sound:** music muffled behind a dorm door, hiss on the line.
-- **Why:** she is asking from below, so the camera looks down on her.
+### Shot 5 · 0:18–0:22 · 4s
+- **Camera:** insert, extreme close-up, top-down.
+- **Action:** NeNe's red fingernail runs down the Help Wanted page and stops on "NUDE MODELS WANTED."
+- **Dialogue:** NENE (O.S., hopeful): "Maybe it's for an art class?"
+- **Sound:** a newspaper rustling.
+- **Why:** therefore. Rule 3: from the hook, the viewer already knows it isn't an art class.
 
 ### Shot 6 · 0:22–0:27 · 5s
-- **Place:** Mama's kitchen, Queens, 1986. A wall phone with a long curly cord, a dish rack, warm light, a doorway to a lit room.
-- **Camera:** medium wide, eye level, locked off.
-- **Action:** Mama (39), the receiver tucked against her neck, stops drying a plate and holds it still, then speaks after a beat.
-- **Dialogue:** MAMA (careful): "I'll get it for you and give it to you,"
-- **Sound:** a second of dead silence on the line; two girls laughing in the next room (her other daughters, never seen).
-- **On screen:** QUEENS, NY
-- **Why:** the pause gives her away. The laughter is the family NeNe isn't part of.
+- **Place:** the club dressing room, daytime. Mirrors ringed with bulbs, a rack of costumes.
+- **Camera:** medium shot over the house mom's shoulder, slight high angle on NeNe.
+- **Action:** the house mom (60s, reading glasses on a chain) lowers her glasses and looks NeNe (25) up and down.
+- **Dialogue:** NENE (V.O., dry): "It was not for an art class."
+- **Sound:** faint bass from the stage through the wall.
+- **Why:** but. The joke lands on the hurt. The house mom holds the power, so the camera looks down on NeNe.
 
-### Shot 7 · 0:27–0:32 · 5s
-- **Camera:** medium close-up, slightly low angle, slow push in.
-- **Action:** Mama (39) turns her back to the doorway and lowers her voice into the receiver.
-- **Dialogue:** MAMA (low): "but it may not have 'Johnson' on it."
-- **Sound:** the girls' laughter fades as she turns.
-- **Why:** she holds the secret, so she gets the low angle. Turning away hides it from her other children too. This is the line that punishes NeNe's loyalty (rule 2): the name she kept may not be on the paper.
+### Shot 7 · 0:27–0:31 · 4s
+- **Camera:** medium close-up, low angle.
+- **Action:** the manager (40s, suit) taps the house mom's note with his pen.
+- **Dialogue:** MANAGER: "I want you to start today."
+- **Sound:** the pen tapping.
+- **Why:** but. She is hired on the spot. Good news, and terrifying.
 
-### Shot 8 · 0:32–0:36 · 4s
-- **Camera:** close-up, high angle, handheld.
-- **Action:** NeNe (18) slowly lifts her forehead off the wall, her eyes widening.
-- **Dialogue:** none.
-- **Sound:** hiss on the line; NeNe's breath catches.
-- **Why:** her reaction comes first. The blow lands before the next line.
+### Shot 8 · 0:31–0:35 · 4s
+- **Camera:** close-up, eye level, handheld.
+- **Action:** NeNe (25) hugs her purse to her chest.
+- **Dialogue:** NENE (nervous): "But, um, I don't even have a costume."
+- **Sound:** none under the line.
+- **Why:** but. She has nothing to wear and no idea what to do.
 
-### Shot 9 · 0:36–0:40 · 4s
-- **Camera:** extreme close-up, low angle, locked off.
-- **Action:** Mama (39) winds the curly phone cord tight around one finger until the fingertip darkens.
-- **Dialogue:** MAMA: "It might say 'Smith.'"
-- **Sound:** the cord creaks.
-- **Why:** her nerves show in her hands, not her face.
+### Shot 9 · 0:35–0:39 · 4s
+- **Camera:** medium shot, eye level, NeNe and Sunshine in one frame.
+- **Action:** Sunshine (late 20s, dark skin, round hips, gym bag on her shoulder) tosses NeNe a white two-piece costume with a sheer wrap and a garter.
+- **Dialogue:** SUNSHINE (easy): "Oh, girl, I got you, don't worry."
+- **Sound:** sequins rattling as NeNe catches it.
+- **Why:** therefore. Someone takes her side.
 
-### Shot 10 · 0:40–0:45 · 5s
-- **Camera:** close-up, slightly low angle, locked off.
-- **Action:** Mama (39) glances over her shoulder at the doorway, checking that the girls can't hear.
-- **Dialogue:** MAMA (quick, too casual): "I can't really remember, but I think Curtis never signed the paperwork"
-- **Sound:** the girls laughing again, faint.
-- **Why:** one glance tells us why she's whispering, and shows the viewer that "I can't really remember" is a lie NeNe can't see (rule 3).
+### Shot 10 · 0:39–0:44 · 5s
+- **Place:** the small stage with a piano on it. Hard stage light, men at tables as soft silhouettes in the foreground.
+- **Camera:** medium wide, low angle from the floor, past the silhouettes.
+- **Action:** NeNe (25, the white costume and wrap, heels) climbs onto the piano lid, her legs shaking.
+- **Dialogue:** ANNOUNCER (over the PA): "Gentlemen, give it up for… Silk!"
+- **Sound:** a slow '90s R&B instrumental starts (original or licensed).
+- **Why:** but. Every eye is on her. Will she freeze?
 
-### Shot 11 · 0:45–0:49 · 4s
-- **Camera:** extreme close-up on NeNe's eyes, high angle, slow push in.
-- **Action:** NeNe (18) shuts her eyes.
-- **Dialogue:** MAMA (V.O., through the receiver): "so they may have just put down Smith."
-- **Sound:** the hiss on the line swells, then cuts to silence.
-- **On screen:** SHOCK #1
-- **Why:** the peak, in the tightest frame. In the book, NeNe "didn't dare ask questions," so she says nothing.
+### Shot 11 · 0:44–0:49 · 5s
+- **Camera:** close-up, low angle, slow push in.
+- **Action:** NeNe (25) rolls her shoulders and starts to move with the beat, a slow smile arriving.
+- **Dialogue:** NENE (V.O.): "I learned quick, fast, and in a hurry."
+- **Sound:** the music swells; bills landing on the piano lid.
+- **Why:** but. She finds her power. The low angle is because she's taking control.
 
 ### Shot 12 · 0:49–0:54 · 5s · THE WIN
-- **Place:** a Morris Brown lecture hall, fall 1986. Morning light through tall windows, every seat full.
-- **Camera:** medium shot, low angle, slow push in.
-- **Action:** NeNe (18) drops into a front-row seat, grinning.
-- **Dialogue:** NENE (V.O., light again): "I started classes anyway. Nobody asked again. Not even me."
-- **Sound:** a lecture hall settling down, chalk tapping off screen.
-- **Why:** rule 5: the win we've hoped for since shot 4, so the shock flips to good (rule 4: but she got in anyway). "Not even me" is her choice to stop digging, as in the book. The low angle is because she's winning.
+- **Place:** the dressing room, after closing.
+- **Camera:** medium close-up, slight low angle, locked off.
+- **Action:** NeNe (25) fans $600 in bills across the dressing-room counter.
+- **Dialogue:** NENE (a grin breaking through): "Oh, this ain't half bad."
+- **Sound:** bills snapping down one by one.
+- **On screen:** $600
+- **Why:** rule 5's payoff. The rent is covered and her son stays in school.
 
-### Shot 13 · 0:54–1:00 · 6s · CLIFFHANGER
-- **Place:** Mama's kitchen, Queens.
-- **Camera:** insert, top-down, slow push in.
-- **Action:** Mama's hand slides a kitchen drawer shut over a folded, yellowed birth certificate, and the last thing showing is the "FATHER" line, blank.
-- **Dialogue:** NENE (V.O., quiet, no joke now): "She never sent it. She took that secret to her grave."
-- **Sound:** the drawer thuds shut, then a hard cut to black.
-- **On screen (last second):** EPISODE 2: LENITHIA
-- **Why:** but Mama never sent it. Right after the win comes a bigger question (who goes on that blank line?), and the episode stops (rule 5). The audience sees what NeNe won't see for 15 years (rule 3). The paper is folded so her real name stays hidden until Episode 2.
+### Shot 13 · 0:54–1:00 · 6s · REOPEN
+- **Place:** the fan Q&A, 2009, in the dark crowd.
+- **Camera:** insert, extreme close-up, low angle, slow push in.
+- **Action:** a woman's hand (face never seen) slides a faded Polaroid back into her purse. The photo shows NeNe (25) on the piano in the white costume, and "SILK '93" is written on the white border.
+- **Dialogue:** NENE (V.O., quiet, the joke gone): "Whoever asked that question knew me for real."
+- **Sound:** the stage mic hums as NeNe breathes in to answer; a hard cut to black before she speaks.
+- **On screen (last second):** EPISODE 2: BUSTED
+- **Why:** rule 5's reopen. Right after the win comes a bigger question: who in her life has this, and what else do they know? Rule 3: NeNe, blinded by the spotlight, can't see the hand. Her answer is held for Episode 5.
 
 ---
+
+## Story-rules check
+
+| Time | What happens | Open question | Who we hope for | What the viewer knows | Before → after | But/therefore |
+|---|---|---|---|---|---|---|
+| 0:00–0:08 | A fan asks, "Is it true you used to be an exotic dancer?" NeNe freezes | Is it true? Who would know? | NeNe | Someone in the room knows her secret | laughing → frozen (good → bad) | opening |
+| 0:08–0:13 | 1993: she puts her last cash toward her son's school | How will she pay the rent? | NeNe and her son | The rent is already past due | bad → good | therefore (back to find the answer) |
+| 0:13–0:18 | The super: "You-all are going to get put out." | Where will they go? | NeNe | Her kindness caused this | good → bad | but |
+| 0:18–0:22 | "Nude Models Wanted": "Maybe it's for an art class?" | Is it? | NeNe | It isn't (from the hook) | bad → good | therefore |
+| 0:22–0:27 | The house mom looks her over: "It was not for an art class." | Will she walk out? | NeNe | What the job really is | good → bad | but |
+| 0:27–0:31 | "I want you to start today." | Can she do this? | NeNe | She has never done this | bad → good | but |
+| 0:31–0:35 | "But, um, I don't even have a costume." | What now? | NeNe | Same | good → bad | but |
+| 0:35–0:39 | Sunshine: "Oh, girl, I got you, don't worry." | Will she go through with it? | NeNe and Sunshine | Same | bad → good | therefore |
+| 0:39–0:44 | On the piano, legs shaking: "…Silk!" | Will she freeze? | NeNe | Every eye is on her | good → bad | but |
+| 0:44–0:54 | She learns fast; $600: "Oh, this ain't half bad." | (the win) | NeNe | The rent is covered | bad → good (win) | but |
+| 0:54–1:00 | 2009: a hidden hand puts away a "SILK '93" Polaroid | Who has it, and what else do they know? | NeNe | Someone close leaked it, and NeNe can't see who | good → bad (reopen, stop) | but |
+
+1. **Question first: pass.** It opens on a public question and a frozen star, and the answer is held back.
+2. **Make us care: pass.** At 0:08 she puts her son's school before her own rent, and at 0:13 she is threatened with eviction for it.
+3. **The viewer knows more: pass.** We know "Nude Models Wanted" isn't an art class, and we see the Polaroid she can't.
+4. **Every beat turns: pass.** All 11 beats flip, each linked by "but" or "therefore."
+5. **Pay off, then reopen: pass.** The $600 is followed by a bigger question, and then it stops.
 
 ## Cast, places and props in this episode
 
 | Type | Name | Notes for the reference image |
 |---|---|---|
-| Person | NeNe (41) | Short brown hair, full glam, statement earrings, a mic pack on her collar |
-| Person | NeNe (18) | Tall and lanky, '80s curls, popped pink Polo collar, Gloria Vanderbilt jeans |
-| Person | Mama (39) | Tall, NeNe's face 20 years older, house dress, hair set |
-| Person | Registrar | A woman in her 50s, cat-eye glasses, cardigan (made up for the screen) |
-| Place | TV set, 2008 | Black backdrop, one hard key light, no logos |
-| Place | Registration office, 1986 | Wood counter, forms in trays, fluorescent tubes |
-| Place | Lecture hall, fall 1986 | Tall windows, morning light, wooden fold-down seats, full rows |
-| Place | Dorm hallway, 1986 | Cinderblock wall, coin pay phone, one bare light |
-| Place | Mama's kitchen, Queens, 1986 | Wall phone with a curly cord, dish rack, warm bulb, a doorway to a lit room |
-| Prop | Paternity result | White envelope; the sheet reads "PROBABILITY OF PATERNITY: 0%" |
-| Prop | Birth certificate | Folded, yellowed, typed. The "FATHER" line is blank; the name stays hidden |
+| Person | NeNe (41) | Short brown hair, full glam, statement earrings, a handheld mic |
+| Person | NeNe (25) | Tall, long legs, a short black Halle Berry cut. Day clothes: fitted '90s jeans and a crop jacket |
+| Person | The fan | A woman in her 30s, face in shadow (made up for the screen) |
+| Person | The super | A Black man in his 50s, work shirt, clipboard |
+| Person | The house mom | 60s, reading glasses on a chain, cardigan over a work apron |
+| Person | The manager | 40s, a double-breasted '90s suit |
+| Person | Sunshine | Late 20s, dark skin, round hips, a gym bag of costumes |
+| Place | Fan Q&A, 2009 | A small stage, two tall chairs, one spotlight, a dark crowd |
+| Place | Hapeville town house, 1993 | Kitchen table, a stack of bills, the front door to an outside walkway |
+| Place | Club dressing room | Mirrors ringed with bulbs, a costume rack, a counter |
+| Place | Piano stage | A small stage with a black piano, hard light, men at tables as soft silhouettes |
+| Prop | Tuition envelope | White envelope, "TUITION — BRYSON" in her handwriting |
+| Prop | Help Wanted page | Newsprint; the ad "NUDE MODELS WANTED" and a phone number |
+| Prop | The costume | A white two-piece with a sheer wrap and a garter (Sunshine's) |
+| Prop | The Polaroid | Faded; NeNe on the piano in the white costume; "SILK '93" in marker on the border |
 
 ## Where it comes from
 
-- **Word for word from the book:** Mama's lines in shots 6, 7, 9 and 11. Her line in shot 10 is word for word except that it drops the opening "Yeah."
+- **Word for word from the book:**
+  - the fan's question (shot 1)
+  - the super's line (shot 4)
+  - "I want you to start today." (shot 7)
+  - "But, um, I don't even have a costume." (shot 8)
+  - "Oh, girl, I got you, don't worry." (shot 9)
+  - "Oh, this ain't half bad." (shot 12)
+  - the stage name Silk (shot 10)
 - **Adapted from the book:**
-  - Shot 1, from "I learned on national television… that the man I called Daddy all my life was not my father."
-  - Shot 3, from "I wanted to remain a Johnson, because, really, it was the one and only connection I felt like I had with my dad." (Her brother took their aunt's name; she refused.)
-  - Shot 5, from "I need it, like, right now."
-  - Shot 12, from "I ended up registering for college without a birth certificate… I started classes and nobody thought about it anymore—me included."
-  - Shot 13, from "my mother—took her secrets to the grave."
-- **Made up for the screen:** NeNe's line to camera (shot 2), the Registrar and her line, the "0%" sheet, the half sisters laughing next door, and the drawer. The book says only that her mother hid the certificate from her "all those years."
-- **Cut to make room for the story rules:** NeNe's "Smith?" from the book, and her line "Eighteen years, and I'd never even seen mine."
+  - Shot 3, from "My son was in private school, his father wasn't chipping in for pull-ups or food… the rent was past due" and "I stripped because I wanted him to go to his fancy private school."
+  - Shot 5, from "maybe someone to pose for an art class?"
+  - Shot 11, from "But I learned quick, fast, and in a hurry."
+  - Shot 12's $600, from "By the end of that first night, I was walking out the door with $600 in cash."
+  - Shot 13, from "Whoever asked that question knew me for real, was someone in my inner circle."
+- **Made up for the screen:**
+  - the Q&A setting and the fan (the book doesn't say where she was asked)
+  - the tuition envelope
+  - "It was not for an art class."
+  - the announcer's line
+  - the Polaroid
+- **Left out:** Genesis came to the tryout and decided not to dance. She returns in a later episode.
 
 ## Loading it into Scene Grid
 
-Upload this file under "From a script." Each shot comes in as its own scene in episode 1. On the plan, untick the first item (this header) and the last three (these notes); they aren't scenes. Shots 5–11 are one phone call across two places: group the kitchen shots and the hallway shots into separate sequences, so each room keeps the same set, light and clothes.
+Upload this file under "From a script." Each shot comes in as its own scene in episode 1. On the plan, untick the first item (this header) and the last four (these notes); they aren't scenes. Group shots 1–2 and 13 (the 2009 Q&A) into one sequence, so the stage, light and crowd match at both ends of the episode.
