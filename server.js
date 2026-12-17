@@ -122,6 +122,7 @@ function normalize() {
   if (!P.subjects) migrateV1();
   P.scenes = Array.isArray(P.scenes) ? P.scenes : []; P.rates = P.rates || { realtime: 0.08, batch: 0.05 }; P.aspectRatio = P.aspectRatio || '9:16'; P.pricingMode = P.pricingMode || 'realtime'; P.name = P.name || 'Untitled project';
   P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
+  P.canvas = cleanCanvas(P.canvas);
   P.sequences = P.sequences && typeof P.sequences === 'object' ? P.sequences : {}; P.always = typeof P.always === 'string' ? P.always : '';
   for (const id of Object.keys(P.sequences)) cleanSequence(P.sequences[id]);
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
@@ -157,6 +158,7 @@ function shelve() { clearTimeout(saveTimer); let f; do { f = `project-archived-$
 const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
+  if (P.canvas && P.canvas.nodes.some((n) => n.data.media === id || n.data.image === id || (n.data.history || []).includes(id))) return true;
   return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id || s.takes.some((t) => t.lastFrame === id) || (s.panels || []).some((p) => p.still === id || (p.stills || []).includes(id)));
 }
 function dropMedia(id) { const m = P.media[id]; if (!m) return; if (m.file) fs.unlink(path.join(UP, path.basename(m.file)), () => {}); delete P.media[id]; }
@@ -418,6 +420,25 @@ async function zipTo(res, entries) {
   for (const c of central) { const h = Buffer.alloc(46); h.writeUInt32LE(0x02014b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(20, 6); h.writeUInt16LE(0x0808, 8); h.writeUInt32LE(0x00210000, 12); h.writeUInt32LE(c.crc, 16); h.writeUInt32LE(c.size, 20); h.writeUInt32LE(c.size, 24); h.writeUInt16LE(c.name.length, 28); h.writeUInt32LE(c.at, 42); await w(Buffer.concat([h, c.name])); }
   const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length, 8); end.writeUInt16LE(central.length, 10); end.writeUInt32LE(offset - start, 12); end.writeUInt32LE(start, 16); res.end(end);
 }
+// The canvas: free-form nodes wired together (prompts, references, image steps, descriptions, storyboard panels,
+// notes). Only known node types, ports and fields are kept; media must exist.
+const NODE_TYPES = { prompt: { out: 'text' }, ref: { out: 'image' }, image: { in: ['prompt', 'refs'], out: 'image' }, describe: { in: ['image'], out: 'text' }, panel: { in: ['image'], out: 'image' }, note: {} };
+function cleanCanvas(c) {
+  c = c && typeof c === 'object' ? c : {}; const text = (x, n) => (typeof x === 'string' ? x : '').slice(0, n), num = (x, lo, hi) => Math.max(lo, Math.min(hi, Number(x) || 0)), isId = (x) => typeof x === 'string' && /^[\w-]{1,40}$/.test(x);
+  const isMedia = (id) => typeof id === 'string' && P.media && P.media[id] && P.media[id].kind === 'image';
+  const nodes = (Array.isArray(c.nodes) ? c.nodes : []).filter((n) => n && isId(n.id) && NODE_TYPES[n.type]).slice(0, 400).map((n) => {
+    const d = n.data && typeof n.data === 'object' ? n.data : {}, o = { id: n.id, type: n.type, x: Math.round(num(n.x, -1e5, 1e5)), y: Math.round(num(n.y, -1e5, 1e5)), title: text(n.title, 80), data: {} };
+    if (n.type === 'prompt' || n.type === 'note' || n.type === 'describe') o.data.text = text(d.text, 8000);
+    if (n.type === 'ref') { if (d.sid && P.subjects[d.sid]) o.data.sid = d.sid; if (isMedia(d.media)) o.data.media = d.media; o.data.use = text(d.use, 600); }
+    if (n.type === 'image') { o.data.aspect = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(d.aspect) ? d.aspect : ''; o.data.history = (Array.isArray(d.history) ? d.history : []).filter(isMedia).slice(-12); if (isMedia(d.image)) o.data.image = d.image; }
+    if (n.type === 'panel') { if (isId(d.sid)) o.data.sid = d.sid; if (isId(d.pid)) o.data.pid = d.pid; }
+    if (n.type === 'note') { o.data.w = Math.round(num(d.w || 240, 140, 900)); o.data.h = Math.round(num(d.h || 140, 80, 900)); }
+    return o; });
+  const ids = new Set(nodes.map((n) => n.id)), byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const edges = (Array.isArray(c.edges) ? c.edges : []).filter((e) => e && isId(e.id) && ids.has(e.a) && ids.has(e.b) && e.a !== e.b && NODE_TYPES[byId[e.a].type].out && (NODE_TYPES[byId[e.b].type].in || []).includes(e.bp)).slice(0, 1200).map((e) => ({ id: e.id, a: e.a, b: e.b, bp: e.bp }));
+  const v = c.view && typeof c.view === 'object' ? c.view : {};
+  return { nodes, edges, view: { x: Math.round(num(v.x, -1e6, 1e6)), y: Math.round(num(v.y, -1e6, 1e6)), z: Math.round(num(v.z || 1, 0.15, 2.5) * 100) / 100 } };
+}
 // A sequence: scenes in one place and time that share references (in a fixed order), a set line, light, wardrobe and sound.
 function cleanSequence(q) {
   const text = (x, n) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -501,7 +522,7 @@ const server = http.createServer(async (req, res) => {
 
     let m;
     if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
-    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js|board\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
+    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js|board\.js|canvas\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
     if (M === 'GET' && p === '/vendor/richtext.js') return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'richtext.js'), true); // the text editor (TipTap), bundled into one file
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (M === 'GET' && (m = p.match(/^\/files\/(uploads|videos)\/([\w.-]+)$/))) return serveFile(req, res, path.join(m[1] === 'uploads' ? UP : VID, path.basename(m[2])));
@@ -512,6 +533,7 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
       if (typeof b.story === 'string') P.story = b.story.slice(0, 8000);
       if (typeof b.boardFirst === 'boolean') P.boardFirst = b.boardFirst;
+      if (b.canvas && typeof b.canvas === 'object') { P.canvas = cleanCanvas(b.canvas); for (const id of Object.keys(P.media)) if (P.media[id].canvas && !mediaInUse(id)) dropMedia(id); }
       if (typeof b.always === 'string') P.always = b.always.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n').slice(0, 1200); // lines added to every scene of the series // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
@@ -565,6 +587,34 @@ const server = http.createServer(async (req, res) => {
     if (M === 'POST' && (m = p.match(/^\/api\/takes\/([\w]+)\/review$/))) {
       const f = findTake(m[1]); if (!f || !f.t.video) return send(res, 400, { error: 'Only a finished take with video can be reviewed.' });
       queueReview(f.t); return send(res, 200, { review: f.t.review });
+    }
+    // ----- the canvas -----
+    if (M === 'POST' && p === '/api/canvas/image') { // one picture from a prompt and labelled reference images
+      const b = await readJson(req), list = (Array.isArray(b.images) ? b.images : []).slice(0, 10);
+      const images = list.filter((x) => x && P.media[x.media] && P.media[x.media].kind === 'image' && P.media[x.media].file).map((x) => ({ file: P.media[x.media].file, mime: P.media[x.media].mime, label: String(x.label || '').slice(0, 600) }));
+      const prompt = String(b.prompt || '').slice(0, 12000); if (!prompt.trim() && !images.length) return send(res, 400, { error: 'Wire a prompt or a reference into this step first.' });
+      const aspect = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspect) ? b.aspect : P.aspectRatio;
+      try {
+        const r = await SB.generateImage({ prompt, images, aspect }, { UP }), id = uid('m_'), file = id + r.ext;
+        await fsp.writeFile(path.join(UP, file), r.buf);
+        P.media[id] = { file, name: 'Canvas image', mime: r.mime, kind: 'image', bytes: r.buf.length, duration: null, assetId: null, canvas: true, cost: r.cost, prompt: prompt.slice(0, 2000) };
+        P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4); save(); // kept until the canvas stops using it
+        return send(res, 200, { id, media: P.media[id], cost: r.cost });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'POST' && p === '/api/canvas/describe') {
+      const b = await readJson(req), md = P.media[b.media]; if (!md || md.kind !== 'image') return send(res, 400, { error: 'Wire an image into this step first.' });
+      try { const r = await SB.describeImage(path.join(UP, md.file), md.mime); P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4); save(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (M === 'GET' && (m = p.match(/^\/api\/scenes\/([\w]+)\/panels\/([\w]+)\/recipe$/))) {
+      const s = sceneById(m[1]), pn = s && s.panels.find((x) => x.id === m[2]); if (!pn) return send(res, 404, { error: 'Panel not found.' });
+      return send(res, 200, SB.recipe(s, pn, P));
+    }
+    if (M === 'POST' && (m = p.match(/^\/api\/scenes\/([\w]+)\/panels\/([\w]+)\/adopt$/))) { // a picture made on the canvas becomes this panel's still (not approved yet)
+      const s = sceneById(m[1]), pn = s && s.panels.find((x) => x.id === m[2]); if (!pn) return send(res, 404, { error: 'Panel not found.' });
+      const b = await readJson(req); if (!(P.media[b.media] && P.media[b.media].kind === 'image')) return send(res, 400, { error: 'That picture is not in this project.' });
+      if (!pn.stills.includes(b.media)) pn.stills = pn.stills.concat(b.media).slice(-8); pn.still = b.media; pn.approved = false; P.media[b.media].panelOf = pn.id;
+      save(); return send(res, 200, { panel: pn });
     }
     // ----- sequences -----
     if (M === 'POST' && p === '/api/sequences') {
@@ -797,7 +847,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       if (generating()) return send(res, 400, { error: 'A take is still generating. Wait for it to finish first.' });
       shelve();
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: '' };
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: P.aspectRatio, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: '', canvas: { nodes: [], edges: [], view: { x: 0, y: 0, z: 1 } } };
       trash = null; save(); return send(res, 200, { ok: true });
     }
 

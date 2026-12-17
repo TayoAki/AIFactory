@@ -2,8 +2,8 @@
 /* The storyboard: each sequence as a row of panels, one per shot. A panel has a still made from the same references
    the video will use; approving every still in a scene is what lets it be generated. The animatic plays the panels in
    order at their timings. Uses the page's shared helpers from app.js. */
-const BD = { ep: null, open: null, busy: {}, lost: {}, working: {} };
-const STILL_COST = 0.07; // about what one still costs with the default image model
+const BD = { ep: null, open: null, busy: {}, lost: {}, working: {}, mode: store.get('bdMode') || 'rows' };
+const STILL_COST = 0.04; // about what one still costs with the default image model
 const stillUrl = (id) => { const m = id && med(id); return m && m.file ? '/files/uploads/' + esc(m.file) : null; };
 const short = (x, n) => { x = String(x || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
 const panelOf = (sid, pid) => { const s = scene(sid); return s && (s.panels || []).find((p) => p.id === pid); };
@@ -28,12 +28,13 @@ function openBoard(opts) {
   $('#board').hidden = false; document.body.classList.add('boarding'); renderBoard();
   if (s) setTimeout(() => { const el = $(`#board [data-scene="${s.id}"]`); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); }, 30);
 }
-function closeBoard() { $('#board').hidden = true; document.body.classList.remove('boarding'); BD.open = null; S.project.scenes.forEach(updateRow); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } }
+$('#board').addEventListener('click', (e) => { const m = e.target.closest('#bd-mode button'); if (!m) return; if (BD.mode === 'canvas' && typeof cvSave === 'function') cvSave(true); BD.mode = m.dataset.m; store.set('bdMode', BD.mode); BD.open = BD.mode === 'canvas' ? null : BD.open; renderBoard(); });
+function closeBoard() { if (BD.mode === 'canvas' && typeof cvSave === 'function') cvSave(true); $('#board').hidden = true; document.body.classList.remove('boarding'); BD.open = null; S.project.scenes.forEach(updateRow); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } }
 function cardHtml(s, p, i) {
   const url = stillUrl(p.still), busy = BD.busy[p.id], on = BD.open && BD.open.pid === p.id, line = (p.dialogue || [])[0];
   return `<button class="bd-p ${p.approved ? 'ok' : p.still ? 'look' : 'none'} ${busy ? 'busy' : ''} ${on ? 'on' : ''}" data-sid="${s.id}" data-pid="${p.id}" title="${esc(short(p.action, 300))}">
     <span class="pic">${url ? `<img src="${url}" alt="" loading="lazy">` : `<span class="txt">${esc(short(p.action, 110))}</span>`}<span class="n">${i + 1}</span><span class="sec">${p.seconds}s</span>${p.approved ? '<span class="tick">✓</span>' : ''}${busy ? '<span class="spin">Drawing…</span>' : ''}</span>
-    <span class="cap"><b>${esc(p.size || 'No size')}</b>${line ? `<i>${esc(SH.cap(line.who.toLowerCase()))}: “${esc(short(line.line, 60))}”</i>` : `<span>${esc(short(p.action, 60))}</span>`}</span></button>`;
+    <span class="full"><b>Shot ${i + 1} · ${p.seconds}s · ${esc(p.size || 'no size')}</b>${esc(p.action)}${(p.dialogue || []).map((d) => `<i>${esc(d.who)}${d.how ? ' (' + esc(d.how) + ')' : ''}: “${esc(d.line)}”</i>`).join('')}</span><span class="cap"><b>${esc(p.size || 'No size')}</b>${line ? `<i>${esc(SH.cap(line.who.toLowerCase()))}: “${esc(short(line.line, 60))}”</i>` : `<span>${esc(short(p.action, 60))}</span>`}</span></button>`;
 }
 function sceneHtml(s) {
   const b = SH.boardState(s), secs = SH.panelSeconds(s), lost = BD.lost[s.id], work = BD.working[s.id];
@@ -53,13 +54,14 @@ function rowHtml(r) {
 }
 function topHtml() {
   const eps = [...new Set(S.project.scenes.map((s) => s.episode))].sort((a, b) => a - b), st = bdStats(bdScenes());
-  return `<b class="bd-title">Storyboard</b>${eps.length > 1 ? `<select id="bd-ep"><option value="">All episodes</option>${eps.map((e) => `<option value="${e}" ${BD.ep === e ? 'selected' : ''}>Episode ${e}</option>`).join('')}</select>` : ''}
+  return `<b class="bd-title">Storyboard</b><span class="seg" id="bd-mode" title="Rows: one row per sequence. Grid: a storyboard sheet with captions. Canvas: a free-form workspace of wired steps.">${['rows', 'grid', 'canvas'].map((m) => `<button data-m="${m}" class="${BD.mode === m ? 'on' : ''}">${SH.cap(m)}</button>`).join('')}</span>${BD.mode === 'canvas' ? '' : eps.length > 1 ? `<select id="bd-ep"><option value="">All episodes</option>${eps.map((e) => `<option value="${e}" ${BD.ep === e ? 'selected' : ''}>Episode ${e}</option>`).join('')}</select>` : ''}
     <span class="mini">${st.ok}/${st.panels} panels approved · ${st.ready}/${st.scenes} scenes ready · ${fmt(st.secs)} · stills and reviews so far ${money(S.project.aiSpend || 0)}</span><span class="grow"></span>
     <label class="mini" title="When on, a scene can only be generated once every panel has an approved still"><input type="checkbox" id="bd-first" ${S.project.boardFirst !== false ? 'checked' : ''}> Video only from an approved storyboard</label>
     <button class="btn" data-bd="play" ${st.panels ? '' : 'disabled'}>▶ Animatic</button><button class="btn" data-bd="close">Close</button>`;
 }
 function renderBoard() {
-  const root = $('#board'); if (root.hidden) return;
+  const root = $('#board'); if (root.hidden) return; root.classList.toggle('grid', BD.mode === 'grid');
+  if (BD.mode === 'canvas') { root.innerHTML = `<div class="bd-top">${topHtml()}</div><div class="bd-main"><div class="cv" id="cv"></div></div>`; cvMount(); return; }
   const body = $('#bd-body'), keep = body ? { top: body.scrollTop, left: Object.fromEntries($$('.bd-strip', body).map((x) => [x.closest('.bd-row').dataset.key, x.scrollLeft])) } : null;
   root.innerHTML = `<div class="bd-top">${topHtml()}</div><div class="bd-main"><div class="bd-body" id="bd-body">${bdRows().map(rowHtml).join('') || '<p class="hint" style="padding:20px">No scenes in this episode.</p>'}</div><aside class="bd-drawer" id="bd-drawer" ${BD.open ? '' : 'hidden'}>${drawerHtml()}</aside></div>`;
   if (keep) { const b2 = $('#bd-body'); b2.scrollTop = keep.top; $$('.bd-strip', b2).forEach((x) => { const v = keep.left[x.closest('.bd-row').dataset.key]; if (v) x.scrollLeft = v; }); }
@@ -95,7 +97,7 @@ function drawerHtml() {
     <div class="bd-acts"><button class="btn small" data-bd="left" ${i ? '' : 'disabled'}>Move left</button><button class="btn small" data-bd="right" ${i < s.panels.length - 1 ? '' : 'disabled'}>Move right</button><button class="btn small" data-bd="add">+ Panel after</button><button class="btn small" data-bd="del">${BD.sure === p.id ? 'Click again to delete' : 'Delete panel'}</button></div>
     <div class="bd-scenebox"><b>This scene</b><p class="mini ${secNote ? 'warnt' : ''}">The panels add up to ${secs} s${secNote ? ', ' + secNote : ''}. The video is sent from them, one timed shot per panel.</p>
       <label class="mini"><input type="checkbox" data-bd="startstill" ${s.startOnStill !== false ? 'checked' : ''}> Start the video on panel 1's approved still. It fixes the opening faces, clothes and set; reference photos are then not sent with this clip.</label>
-      <div class="bd-acts"><button class="btn small" data-bd="redraft">${BD.sure === 'redraft:' + s.id ? 'Replaces every panel and its stills. Click again.' : 'Redraft panels'}</button><button class="btn small" data-bd="playscene">▶ Play this scene</button><button class="btn small" data-bd="goto" data-sid="${s.id}">Open scene</button></div></div>`;
+      <div class="bd-acts"><button class="btn small" data-bd="redraft">${BD.sure === 'redraft:' + s.id ? 'Replaces every panel and its stills. Click again.' : 'Redraft panels'}</button><button class="btn small" data-bd="playscene">▶ Play this scene</button><button class="btn small" data-bd="tocanvas" title="Lays out how this still is made (its references, prompt and image step) on the canvas, to change and run again">Open on canvas</button><button class="btn small" data-bd="goto" data-sid="${s.id}">Open scene</button></div></div>`;
 }
 function savePanels(s) { const secs = SH.panelSeconds(s); patchScene(s, { panels: s.panels, duration: secs }); }
 async function makeStill(s, p) {
@@ -139,6 +141,7 @@ $('#board').addEventListener('click', async (e) => {
     else if (a === 'del') { if (sure !== p.id) { BD.sure = p.id; return drawDrawer(); } BD.sure = null; const i = s.panels.indexOf(p); s.panels.splice(i, 1); savePanels(s); BD.open = s.panels.length ? { sid: s.id, pid: s.panels[Math.min(i, s.panels.length - 1)].id } : null; refreshScene(s); }
     else if (a === 'redraft') { if (sure !== 'redraft:' + s.id) { BD.sure = 'redraft:' + s.id; return drawDrawer(); } BD.sure = null; BD.open = null; await draftScene(s, true); const t = scene(s.id); if (t && t.panels.length) BD.open = { sid: t.id, pid: t.panels[0].id }; refreshScene(t || s); }
     else if (a === 'playscene') animatic([s]);
+    else if (a === 'tocanvas') { await flush(); BD.mode = 'canvas'; store.set('bdMode', 'canvas'); renderBoard(); await cvOpenPanel(s.id, p.id); }
   } catch (err) { showError(err); }
 });
 function stepPanel(dir, quiet) {
@@ -153,6 +156,7 @@ $('#board').addEventListener('input', (e) => {
 });
 $('#board').addEventListener('change', async (e) => {
   const t = e.target;
+  if (t.closest && t.closest('#cv')) return;
   if (t.id === 'bd-ep') { BD.ep = t.value ? Number(t.value) : null; BD.open = null; renderBoard(); return; }
   if (t.id === 'bd-first') { S.project.boardFirst = t.checked; api('PATCH', '/api/project', { boardFirst: t.checked }).catch(showError); S.project.scenes.forEach(updateRow); return; }
   const s = BD.open && scene(BD.open.sid); if (!s) return;
@@ -160,7 +164,7 @@ $('#board').addEventListener('change', async (e) => {
   if (t.dataset.pf || t.dataset.pd) { const p = panelOf(s.id, BD.open.pid); if (p && t.dataset.pd === 'who') t.value = t.value.toUpperCase(); const el = $(`#board [data-scene="${s.id}"]`); if (el) { const strip = el.closest('.bd-strip'), left = strip.scrollLeft; el.outerHTML = sceneHtml(s); strip.scrollLeft = left; } $('#board .bd-top').innerHTML = topHtml(); if (t.dataset.pf === 'seconds') drawDrawer(); }
 });
 document.addEventListener('keydown', (e) => {
-  if ($('#board').hidden || $('#anim').hidden === false || e.target.closest('input,textarea,select') || document.querySelector('dialog[open]')) return;
+  if ($('#board').hidden || $('#anim').hidden === false || BD.mode === 'canvas' || e.target.closest('input,textarea,select') || document.querySelector('dialog[open]')) return;
   const s = BD.open && scene(BD.open.sid), p = s && panelOf(s.id, BD.open.pid);
   if (e.key === 'Escape') { if (BD.open) { BD.open = null; drawDrawer(); } else closeBoard(); }
   else if (e.key === 'ArrowRight' && p) { e.preventDefault(); stepPanel(1); } else if (e.key === 'ArrowLeft' && p) { e.preventDefault(); stepPanel(-1); }

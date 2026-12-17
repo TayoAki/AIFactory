@@ -36,6 +36,14 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 4. **The animatic.** "▶ Animatic", "▶ Play" on a row, or "Play this scene" plays the panels in order at their timings, with the dialogue as captions and, if you like, read aloud by the browser. Click the bar to jump.
 5. **Generate.** A scene with panels is sent from them: each panel becomes a timed shot in the guide's layout, and the clip is as long as its panels. With "Video only from an approved storyboard" on (the default), a scene can only be generated once every panel has an approved still. By default the clip starts on panel 1's approved still, which fixes the opening faces, clothes and set; reference photos are then not sent with that clip (Sand.ai does not take both). Untick it per scene in the panel drawer.
 
+**Rows, Grid and Canvas.** The switch at the top of the Storyboard changes the view:
+
+- **Rows**: one row per sequence, for working through panels quickly.
+- **Grid**: a storyboard sheet. Every panel with "Shot n · seconds · shot size" and its full caption (action and dialogue). It prints cleanly from the browser.
+- **Canvas**: a free-form workspace of steps wired together, like a node editor. Steps: **Prompt** (text), **Reference** (a cast member, place or prop, or an uploaded picture, with what to use from it), **Nano Banana** (makes a picture from the prompts and references wired into it, about $0.04), **Describe image** (turns a picture back into words), **Storyboard panel** and **Note**. Drag from a right-hand dot to a step to wire it; drag the background to move around; Ctrl+scroll or pinch to zoom; Delete removes the selected step or wire. A Nano Banana step runs any step it depends on first.
+
+The canvas and the grid are the same storyboard. A **Storyboard panel** step takes a wired picture as that panel's still ("Use wired picture") and gives its still back out as a reference for the next shot. On any panel, **Open on canvas** lays out exactly how its still is made (its references, with the previous approved frame, the prompt and the Nano Banana step) so you can change one part and run it again. The canvas is saved with the project.
+
 **Reviews.** Every finished take is checked automatically: one frame per second and the audio go to a review model (`REVIEW_MODEL`, default google/gemini-4-neon) with the prompt the take was made from. It scores the take out of 10, checks every line of dialogue, and lists problems with the second they happen (clothes that change, a room that changes, faces that look off, objects from the wrong era, music where there should be none). The score shows under the take; click it for the details. A review costs about $0.04 and needs an OpenRouter key and ffmpeg on the server. It can miss lip-sync and fast motion, so watch the take too.
 
 ## Sequences: keeping clips consistent
