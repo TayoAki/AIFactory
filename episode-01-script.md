@@ -1,113 +1,116 @@
-# Episode 1: Silk
+# Episode 1: Freaknik
 
-- NeNe Leaks, Season 1: *Silk* · Episode 1 of 5
-- Length: 60 seconds, 13 shots, vertical 9:16 · about 100 spoken words
-- Source: *Never Make the Same Mistake Twice*, ch 7, "What You Won't Do, You'll Do for Love"
+- NeNe Leaks, Season 1: *The First Sign* · Episode 1 of 5
+- Length: 60 seconds, 13 shots, vertical 9:16 · about 95 spoken words, plus a support-line end card that isn't counted
+- Source: *Never Make the Same Mistake Twice*, ch 5, "Do What He Says Do"
 - Checked against story-rules.md: all five rules pass (see the table at the end)
-- Every shot: one action, 4–6 seconds, no nudity, no network or club logos, period-accurate clothes and props, natural skin texture. In 9:16, keep faces in the upper two thirds so captions fit underneath. Call the club "an upscale 1990s gentlemen's club" and keep the camera on faces, heels, stage light and money.
+- Every shot: one action, 4–6 seconds, period-accurate clothes and props (early '90s: beepers, a wall phone, a boombox), natural skin texture. No blows land on screen. The gun is held low or out of focus and is never aimed into the lens. The assault stays off screen. In 9:16, keep faces in the upper two thirds so captions fit underneath.
 
 ### Shot 1 · 0:00–0:04 · 4s · HOOK
-- **Place:** a fan Q&A, 2009. A small stage with two tall chairs and one spotlight; the crowd is dark.
-- **Camera:** extreme close-up, low angle, snap zoom in.
-- **Action:** a fan (a woman in her 30s, face in shadow) leans into a handheld microphone.
-- **Dialogue:** FAN (sweet, too casual): "Is it true you used to be an exotic dancer?"
-- **Sound:** the crowd's laughter dies; a short squeal of mic feedback on "dancer."
-- **On screen:** ATLANTA, 2009
-- **Why:** rule 1. Is it true, and how does she know? The answer is held back.
+- **Place:** NeNe's condo, Atlanta, Freaknik weekend, early '90s, night. A dozen friends on the couch and floor, sleeping bags, a boombox.
+- **Camera:** low angle from the floor past the boombox, wide lens, snap zoom on the door.
+- **Action:** the front door swings open and the ex (6'3", big and burly) steps in, a pistol held low at his side.
+- **Dialogue:** NENE (V.O., tight): "I told them to leave that door closed."
+- **Sound:** the music stops dead; a scream cut short.
+- **On screen:** ATLANTA · FREAKNIK WEEKEND
+- **Why:** rule 1. Who is he, why the gun, and who let him in? The answers are held back.
 
 ### Shot 2 · 0:04–0:08 · 4s
-- **Camera:** medium close-up, eye level, slow push in.
-- **Action:** NeNe (41, short brown hair, full glam, a mic in her hand) freezes mid-laugh, her smile still on and her eyes gone still.
-- **Dialogue:** none.
-- **Sound:** dead silence, then one cough in the crowd.
+- **Place:** the back hallway.
+- **Camera:** medium close-up, slight high angle, handheld.
+- **Action:** NeNe (mid-20s, short hair) lets a stack of towels she was carrying to her guests slide out of her arms.
+- **Dialogue:** NENE (barely a whisper): "Baby, please don't hurt me."
+- **Sound:** towels hitting the floor; her breath.
 - **On screen:** title, NENE LEAKS
-- **Why:** the loudest woman on TV has no answer. The silence holds the question open.
+- **Why:** rule 2 starts here: she is looking after a house full of guests. "Baby" tells us he's someone she loved.
 
 ### Shot 3 · 0:08–0:13 · 5s
-- **Place:** a town house kitchen in Hapeville, 1993, morning. A stack of bills, a red PAST DUE notice.
-- **Camera:** close-up, high angle, slow tilt up from her hands to her face.
-- **Action:** NeNe (25, short black Halle Berry cut) slides her last folded twenties into an envelope marked "TUITION — BRYSON," next to the past-due notice.
-- **Dialogue:** NENE (V.O.): "My baby was staying in that private school. Rent could wait."
-- **Sound:** a cartoon playing in the next room.
-- **On screen:** ATLANTA, 1993
-- **Why:** rule 2. Her son comes first, and she is about to be punished for it.
+- **Camera:** close-up, low angle on the ex; the gun is a soft blur at the bottom of the frame.
+- **Action:** the ex jerks his head toward the open door.
+- **Dialogue:** THE EX (cold): "You better get in the car. Let's go!"
+- **Sound:** the room silent; a car alarm somewhere outside.
+- **Why:** the threat is in his face, not the weapon. He has the power, so he gets the low angle.
 
-### Shot 4 · 0:13–0:18 · 5s
-- **Place:** the town house front door.
-- **Camera:** medium shot, low angle from inside the hall, so the super fills the doorway.
-- **Action:** the super (a Black man in his 50s, work shirt, clipboard) pounds his fist on the door frame.
-- **Dialogue:** SUPER (fed up): "You-all are going to get put out. You have to pay the rent!"
-- **Sound:** three heavy knocks.
-- **Why:** but. The kindness costs her the roof. The low angle gives him the power.
+### Shot 4 · 0:13–0:17 · 4s
+- **Camera:** medium two-shot, eye level, locked off.
+- **Action:** Genesis (NeNe's roommate) and Eureka (NeNe's cousin) press their backs flat against the wall.
+- **Dialogue:** NENE (V.O.): "I'd finally left him, like my girls begged me to."
+- **Sound:** a sharp, held breath.
+- **Why:** rule 2. Leaving him was the brave, fair thing, and this is what it got her. It also answers "who is he?"
 
-### Shot 5 · 0:18–0:22 · 4s
-- **Camera:** insert, extreme close-up, top-down.
-- **Action:** NeNe's red fingernail runs down the Help Wanted page and stops on "NUDE MODELS WANTED."
-- **Dialogue:** NENE (O.S., hopeful): "Maybe it's for an art class?"
-- **Sound:** a newspaper rustling.
-- **Why:** therefore. Rule 3: from the hook, the viewer already knows it isn't an art class.
+### Shot 5 · 0:17–0:22 · 5s
+- **Place:** the front walkway, night. A two-seat sports car idles at the curb.
+- **Camera:** medium wide, high angle from the second-floor landing, so NeNe looks small.
+- **Action:** the ex pulls NeNe by the arm out of the door and down the walkway toward the car.
+- **Dialogue:** none.
+- **Sound:** her bare feet on concrete; the engine running.
+- **Why:** but. The freedom she won is taken back. One continuous movement, and no blows.
 
 ### Shot 6 · 0:22–0:27 · 5s
-- **Place:** the club dressing room, daytime. Mirrors ringed with bulbs, a rack of costumes.
-- **Camera:** medium shot over the house mom's shoulder, slight high angle on NeNe.
-- **Action:** the house mom (60s, reading glasses on a chain) lowers her glasses and looks NeNe (25) up and down.
-- **Dialogue:** NENE (V.O., dry): "It was not for an art class."
-- **Sound:** faint bass from the stage through the wall.
-- **Why:** but. The joke lands on the hurt. The house mom holds the power, so the camera looks down on NeNe.
-
-### Shot 7 · 0:27–0:31 · 4s
-- **Camera:** medium close-up, low angle.
-- **Action:** the manager (40s, suit) taps the house mom's note with his pen.
-- **Dialogue:** MANAGER: "I want you to start today."
-- **Sound:** the pen tapping.
-- **Why:** but. She is hired on the spot. Good news, and terrifying.
-
-### Shot 8 · 0:31–0:35 · 4s
+- **Place:** the condo kitchen.
 - **Camera:** close-up, eye level, handheld.
-- **Action:** NeNe (25) hugs her purse to her chest.
-- **Dialogue:** NENE (nervous): "But, um, I don't even have a costume."
-- **Sound:** none under the line.
-- **Why:** but. She has nothing to wear and no idea what to do.
+- **Action:** Genesis grabs the wall phone and punches 9-1-1 with a shaking finger.
+- **Dialogue:** GENESIS (into the phone, whispering): "He took her. He's got a gun."
+- **Sound:** three dial tones; the sports car screeching away outside.
+- **Why:** but help is on the way. Rule 3: the viewer knows, and NeNe doesn't.
 
-### Shot 9 · 0:35–0:39 · 4s
-- **Camera:** medium shot, eye level, NeNe and Sunshine in one frame.
-- **Action:** Sunshine (late 20s, dark skin, round hips, gym bag on her shoulder) tosses NeNe a white two-piece costume with a sheer wrap and a garter.
-- **Dialogue:** SUNSHINE (easy): "Oh, girl, I got you, don't worry."
-- **Sound:** sequins rattling as NeNe catches it.
-- **Why:** therefore. Someone takes her side.
+### Shot 7 · 0:27–0:32 · 5s
+- **Place:** the ex's living room, ten minutes away. One dim lamp, a TV murmuring.
+- **Camera:** close-up, slight high angle on NeNe, his shoulder dark in the foreground.
+- **Action:** NeNe, tears running, lays a shaking hand on his chest.
+- **Dialogue:** NENE (forcing it sweet): "I'm yours, you know. I was wrong to leave you."
+- **Sound:** his heavy breathing.
+- **Why:** but now she's alone with him. Her mouth says love and her eyes say terror. She is buying her life.
 
-### Shot 10 · 0:39–0:44 · 5s
-- **Place:** the small stage with a piano on it. Hard stage light, men at tables as soft silhouettes in the foreground.
-- **Camera:** medium wide, low angle from the floor, past the silhouettes.
-- **Action:** NeNe (25, the white costume and wrap, heels) climbs onto the piano lid, her legs shaking.
-- **Dialogue:** ANNOUNCER (over the PA): "Gentlemen, give it up for… Silk!"
-- **Sound:** a slow '90s R&B instrumental starts (original or licensed).
-- **Why:** but. Every eye is on her. Will she freeze?
+### Shot 8 · 0:32–0:36 · 4s
+- **Place:** the hallway outside his bedroom.
+- **Camera:** wide, eye level, locked off. Nobody in frame.
+- **Action:** the bedroom door swings shut.
+- **Dialogue:** NENE (V.O., flat): "I did what he said. To leave alive."
+- **Sound:** the latch clicks, then silence, then a hard cut.
+- **Why:** what happens behind the door stays off screen. The line makes plain that it was not her choice.
 
-### Shot 11 · 0:44–0:49 · 5s
-- **Camera:** close-up, low angle, slow push in.
-- **Action:** NeNe (25) rolls her shoulders and starts to move with the beat, a slow smile arriving.
-- **Dialogue:** NENE (V.O.): "I learned quick, fast, and in a hurry."
-- **Sound:** the music swells; bills landing on the piano lid.
-- **Why:** but. She finds her power. The low angle is because she's taking control.
+### Shot 9 · 0:36–0:41 · 5s
+- **Place:** the ex's living room, later.
+- **Camera:** medium shot, eye level, NeNe on the couch with the ex standing over her.
+- **Action:** NeNe flinches as three hard knocks shake the front door.
+- **Dialogue:** POLICE OFFICER (O.S., through the door): "Open up!"
+- **Sound:** police radio static leaking through the door.
+- **Why:** but someone came. The call from shot 6 pays off.
 
-### Shot 12 · 0:49–0:54 · 5s · THE WIN
-- **Place:** the dressing room, after closing.
-- **Camera:** medium close-up, slight low angle, locked off.
-- **Action:** NeNe (25) fans $600 in bills across the dressing-room counter.
-- **Dialogue:** NENE (a grin breaking through): "Oh, this ain't half bad."
-- **Sound:** bills snapping down one by one.
-- **On screen:** $600
-- **Why:** rule 5's payoff. The rent is covered and her son stays in school.
+### Shot 10 · 0:41–0:46 · 5s
+- **Camera:** close-up, low angle on the ex, the lamp behind him.
+- **Action:** the ex leans down into NeNe's face.
+- **Dialogue:** THE EX (low): "If I open that door, Nene, they're going to lock me up."
+- **Sound:** another knock; the radio static.
+- **Why:** but he controls the only way out.
 
-### Shot 13 · 0:54–1:00 · 6s · REOPEN
-- **Place:** the fan Q&A, 2009, in the dark crowd.
-- **Camera:** insert, extreme close-up, low angle, slow push in.
-- **Action:** a woman's hand (face never seen) slides a faded Polaroid back into her purse. The photo shows NeNe (25) on the piano in the white costume, and "SILK '93" is written on the white border.
-- **Dialogue:** NENE (V.O., quiet, the joke gone): "Whoever asked that question knew me for real."
-- **Sound:** the stage mic hums as NeNe breathes in to answer; a hard cut to black before she speaks.
-- **On screen (last second):** EPISODE 2: BUSTED
-- **Why:** rule 5's reopen. Right after the win comes a bigger question: who in her life has this, and what else do they know? Rule 3: NeNe, blinded by the spotlight, can't see the hand. Her answer is held for Episode 5.
+### Shot 11 · 0:46–0:50 · 4s
+- **Camera:** extreme close-up on NeNe, high angle.
+- **Action:** NeNe wipes her face with the back of her hand and nods.
+- **Dialogue:** NENE (steady, a perfect lie): "Yeah, baby—everything is real cool."
+- **Sound:** her breath steadying.
+- **Why:** therefore she plays him. The viewer can see it's a lie; he can't.
+
+### Shot 12 · 0:50–0:55 · 5s · THE WIN
+- **Place:** his front door, the porch light, an officer on the step.
+- **Camera:** medium shot, low angle from inside, past NeNe toward the officer.
+- **Action:** NeNe flings the front door open toward the officer.
+- **Dialogue:** NENE (it bursts out of her): "He took me at gunpoint!"
+- **Sound:** the door banging against the wall; radio static loud now.
+- **Why:** rule 5's payoff. The lie was a trick, and she takes back the door. The camera is low because she has the power now.
+
+### Shot 13 · 0:55–1:00 · 5s · REOPEN
+- **Place:** outside the county jail, two weeks later, daylight.
+- **Camera:** wide, eye level, locked off.
+- **Action:** the ex walks out of the jail doors into the sun, a free man.
+- **Dialogue:** NENE (V.O., quiet): "I couldn't send my child's father to prison. And so he went free."
+- **Sound:** the jail door buzzing shut behind him; traffic.
+- **On screen (last second):** EPISODE 2: WANT TO DANCE?
+- **Why:** rule 2 again: her mercy is punished. Rule 5's reopen: the man who took her at gunpoint is free, and he knows where she lives. Will he come back for her? Stop.
+
+### End card (not counted in the 60 seconds)
+If you or someone you know is being abused: National Domestic Violence Hotline, 1-800-799-7233, or text START to 88788. Sexual assault: RAINN, 1-800-656-4673. Put the same text in the post caption.
 
 ---
 
@@ -115,68 +118,64 @@
 
 | Time | What happens | Open question | Who we hope for | What the viewer knows | Before → after | But/therefore |
 |---|---|---|---|---|---|---|
-| 0:00–0:08 | A fan asks, "Is it true you used to be an exotic dancer?" NeNe freezes | Is it true? Who would know? | NeNe | Someone in the room knows her secret | laughing → frozen (good → bad) | opening |
-| 0:08–0:13 | 1993: she puts her last cash toward her son's school | How will she pay the rent? | NeNe and her son | The rent is already past due | bad → good | therefore (back to find the answer) |
-| 0:13–0:18 | The super: "You-all are going to get put out." | Where will they go? | NeNe | Her kindness caused this | good → bad | but |
-| 0:18–0:22 | "Nude Models Wanted": "Maybe it's for an art class?" | Is it? | NeNe | It isn't (from the hook) | bad → good | therefore |
-| 0:22–0:27 | The house mom looks her over: "It was not for an art class." | Will she walk out? | NeNe | What the job really is | good → bad | but |
-| 0:27–0:31 | "I want you to start today." | Can she do this? | NeNe | She has never done this | bad → good | but |
-| 0:31–0:35 | "But, um, I don't even have a costume." | What now? | NeNe | Same | good → bad | but |
-| 0:35–0:39 | Sunshine: "Oh, girl, I got you, don't worry." | Will she go through with it? | NeNe and Sunshine | Same | bad → good | therefore |
-| 0:39–0:44 | On the piano, legs shaking: "…Silk!" | Will she freeze? | NeNe | Every eye is on her | good → bad | but |
-| 0:44–0:54 | She learns fast; $600: "Oh, this ain't half bad." | (the win) | NeNe | The rent is covered | bad → good (win) | but |
-| 0:54–1:00 | 2009: a hidden hand puts away a "SILK '93" Polaroid | Who has it, and what else do they know? | NeNe | Someone close leaked it, and NeNe can't see who | good → bad (reopen, stop) | but |
+| 0:00–0:13 | A party; the ex walks in with a gun. "Baby, please don't hurt me." "You better get in the car." | Who is he? Will she live? | NeNe | Someone let him in | party → gun (good → bad) | opening |
+| 0:13–0:17 | "I'd finally left him, like my girls begged me to." | Why is he here? | NeNe | She had won her freedom | bad → good (she was free) | therefore (this is why he came) |
+| 0:17–0:22 | He pulls her out to his car | Where is he taking her? | NeNe | Her friends are too scared to stop him | good → bad | but |
+| 0:22–0:27 | Genesis calls 9-1-1 | Will they get there in time? | NeNe and Genesis | Help is coming, and NeNe doesn't know | bad → good | but |
+| 0:27–0:36 | At his place she plays along; a bedroom door closes | Will she survive? | NeNe | Her "I'm yours" is a survival lie, and what happens next is not her choice | good → bad | but |
+| 0:36–0:41 | Knocks: "Open up!" | Will they get in? | NeNe | It's Genesis's call | bad → good | but |
+| 0:41–0:46 | "If I open that door… they're going to lock me up." | Will he let her near the door? | NeNe | He controls the only way out | good → bad | but |
+| 0:46–0:55 | "Everything is real cool," then "He took me at gunpoint!" | (the win) | NeNe | The lie was a trick | bad → good (win) | therefore |
+| 0:55–1:00 | She won't testify; he walks out free | Will he come back for her? | NeNe | He knows where she lives | good → bad (reopen, stop) | but |
 
-1. **Question first: pass.** It opens on a public question and a frozen star, and the answer is held back.
-2. **Make us care: pass.** At 0:08 she puts her son's school before her own rent, and at 0:13 she is threatened with eviction for it.
-3. **The viewer knows more: pass.** We know "Nude Models Wanted" isn't an art class, and we see the Polaroid she can't.
-4. **Every beat turns: pass.** All 11 beats flip, each linked by "but" or "therefore."
-5. **Pay off, then reopen: pass.** The $600 is followed by a bigger question, and then it stops.
+1. **Question first: pass.** A man with a gun opens the door. Who he is waits until 0:13, and whether she lives waits until 0:50.
+2. **Make us care: pass.** She's carrying towels for her guests and has finally left him, and for that he comes with a gun (0:04–0:17). Her mercy at the end is punished too.
+3. **The viewer knows more: pass.** Genesis calls the police while NeNe can't know, and we can see her "real cool" is a lie he can't.
+4. **Every beat turns: pass.** All 9 beats flip, each linked by "but" or "therefore."
+5. **Pay off, then reopen: pass.** "He took me at gunpoint!" is followed by him walking free, and then it stops.
 
 ## Cast, places and props in this episode
 
 | Type | Name | Notes for the reference image |
 |---|---|---|
-| Person | NeNe (41) | Short brown hair, full glam, statement earrings, a handheld mic |
-| Person | NeNe (25) | Tall, long legs, a short black Halle Berry cut. Day clothes: fitted '90s jeans and a crop jacket |
-| Person | The fan | A woman in her 30s, face in shadow (made up for the screen) |
-| Person | The super | A Black man in his 50s, work shirt, clipboard |
-| Person | The house mom | 60s, reading glasses on a chain, cardigan over a work apron |
-| Person | The manager | 40s, a double-breasted '90s suit |
-| Person | Sunshine | Late 20s, dark skin, round hips, a gym bag of costumes |
-| Place | Fan Q&A, 2009 | A small stage, two tall chairs, one spotlight, a dark crowd |
-| Place | Hapeville town house, 1993 | Kitchen table, a stack of bills, the front door to an outside walkway |
-| Place | Club dressing room | Mirrors ringed with bulbs, a costume rack, a counter |
-| Place | Piano stage | A small stage with a black piano, hard light, men at tables as soft silhouettes |
-| Prop | Tuition envelope | White envelope, "TUITION — BRYSON" in her handwriting |
-| Prop | Help Wanted page | Newsprint; the ad "NUDE MODELS WANTED" and a phone number |
-| Prop | The costume | A white two-piece with a sheer wrap and a garter (Sunshine's) |
-| Prop | The Polaroid | Faded; NeNe on the piano in the white costume; "SILK '93" in marker on the border |
+| Person | NeNe (mid-20s) | Tall, short hair, an oversized '90s T-shirt and leggings, barefoot |
+| Person | The ex | Made-up face. 6'3", big and burly, a sweat-damp T-shirt, a gold chain |
+| Person | Genesis | Mid-20s, a model's poise, early-'90s clothes |
+| Person | Eureka | Mid-20s, NeNe's cousin, early-'90s clothes |
+| Person | Police officer | 40s, early-'90s Atlanta police uniform, radio on the shoulder |
+| Place | The condo | Living room with a boombox, sleeping bags and a dozen guests; a back hallway; a kitchen with a wall phone; a second-floor walkway outside |
+| Place | The ex's place | A dim living room with one lamp and a TV; a hallway with a bedroom door; a front door with a porch light |
+| Place | County jail entrance | Glass doors, concrete, harsh daylight |
+| Prop | The pistol | Dark, held low or out of focus; never aimed into the lens |
+| Prop | Sports car | A two-seat late-'80s sports coupe, idling |
+| Prop | Wall phone | A beige kitchen wall phone with a long cord |
 
 ## Where it comes from
 
 - **Word for word from the book:**
-  - the fan's question (shot 1)
-  - the super's line (shot 4)
-  - "I want you to start today." (shot 7)
-  - "But, um, I don't even have a costume." (shot 8)
-  - "Oh, girl, I got you, don't worry." (shot 9)
-  - "Oh, this ain't half bad." (shot 12)
-  - the stage name Silk (shot 10)
+  - "You better get in the car. Let's go!" (shot 3)
+  - "Open up!" (shot 9)
+  - "If I open that door, Nene, they're going to lock me up." (shot 10)
+  - "Yeah, baby—everything is real cool." (shot 11)
+  - "He took me at gunpoint!" (shot 12)
+  - "And so he went free." (shot 13)
 - **Adapted from the book:**
-  - Shot 3, from "My son was in private school, his father wasn't chipping in for pull-ups or food… the rent was past due" and "I stripped because I wanted him to go to his fancy private school."
-  - Shot 5, from "maybe someone to pose for an art class?"
-  - Shot 11, from "But I learned quick, fast, and in a hurry."
-  - Shot 12's $600, from "By the end of that first night, I was walking out the door with $600 in cash."
-  - Shot 13, from "Whoever asked that question knew me for real, was someone in my inner circle."
+  - Shot 1, from "I yelled out to the guests in the living room to leave the door closed… I don't know to this day who let his crazy ass in."
+  - Shot 2, from "I called him 'baby' and said, 'Please don't hurt me.'"
+  - Shot 4, from "he and I had broken up" and her friends' "Come on, say it with me, Nene: I'm not going to visit him, call him, or let him into the house."
+  - Shot 7, from "I'm yours, you know… I was wrong to leave you. I'm sorry, baby." (shortened)
+  - Shot 8, from "do what he says do. Do it and leave alive."
+  - Shot 13, from "I couldn't imagine being the one who sent my child's father to prison."
 - **Made up for the screen:**
-  - the Q&A setting and the fan (the book doesn't say where she was asked)
-  - the tuition envelope
-  - "It was not for an art class."
-  - the announcer's line
-  - the Polaroid
-- **Left out:** Genesis came to the tryout and decided not to dance. She returns in a later episode.
+  - the towels (the book has NeNe in the back changing clothes)
+  - Genesis's words on the phone (the book says only that Genesis and Eureka called the police and sent them to his house)
+  - the jail-door staging (his mother bonded him out after almost two weeks)
+- **Left out:**
+  - the car ride with the gun on her
+  - "Please don't shoot me!"
+  - his demand for sex (shown only as the closed door)
+  - her insisting "I didn't call them"
 
 ## Loading it into Scene Grid
 
-Upload this file under "From a script." Each shot comes in as its own scene in episode 1. On the plan, untick the first item (this header) and the last four (these notes); they aren't scenes. Group shots 1–2 and 13 (the 2009 Q&A) into one sequence, so the stage, light and crowd match at both ends of the episode.
+Upload this file under "From a script." Each shot comes in as its own scene in episode 1. On the plan, untick the first item (this header) and the last five (the end card and these notes); they aren't scenes. Make three sequences so each place keeps its set, light and clothes: the condo (shots 1–6), the ex's place (shots 7–12) and the jail (shot 13). Test shots 1, 3 and 5 first: they are the most likely to be refused by the video model.
