@@ -131,7 +131,7 @@ function stillRefs(scene, panel, project) {
 function stillPrompt(scene, panel, project, refs) {
   const subs = project.subjects, q = SH.seqOf(scene, project), looks = (q && q.looks) || {}, lines = [];
   lines.push(`One photoreal film still for a vertical ${project.aspectRatio} TV drama storyboard. A single frame from a movie camera: no text, captions, labels, borders, collage or split panels${panel.onscreen ? `, except the on-screen text given below` : ''}.`);
-  let n = 0; lines.push('', 'Reference images, in order:');
+  let n = 0; if (refs.ids.length || refs.prev) lines.push('', 'Reference images, in order:');
   refs.ids.forEach((id) => { const u = subs[id], kind = u.kind || 'person'; n++;
     const use = kind === 'person' ? 'Keep the face, hairstyle and body proportions only. Ignore the clothes, pose and background in the reference; the clothes are given below.' : kind === 'place' ? 'Keep the layout, furniture and look of this place.' : 'Keep its shape, color and markings.';
     lines.push(`Image ${n}: ${u.name}. ${use}${looks[id] ? ' Here: ' + looks[id].replace(/\.?$/, '.') : ''}`); });
@@ -185,4 +185,32 @@ async function reviewTake(t, project, files) {
   } finally { fs.unlink(sheet, () => {}); fs.unlink(audio, () => {}); }
 }
 
-module.exports = { draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL };
+// ---------- the canvas ----------
+// How a panel's still is made, as parts the canvas can lay out as nodes: each reference with what to use from it,
+// the frame before it, and the prompt text without the reference list (the canvas writes that from its wires).
+const USE = { person: 'Keep the face, hairstyle and body proportions only. Ignore the clothes, pose and background in the reference.', place: 'Keep the layout, furniture and look of this place.', prop: 'Keep its shape, color and markings.' };
+function recipe(scene, panel, project) {
+  const refs = stillRefs(scene, panel, project), q = SH.seqOf(scene, project), looks = (q && q.looks) || {};
+  const full = stillPrompt(scene, panel, project, { ids: [], prev: null }).split('\n').filter((l) => !/^Reference images, in order:$/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n');
+  return { prompt: full, prev: refs.prev, refs: refs.ids.map((id) => { const u = project.subjects[id]; return { sid: id, name: u.name, use: (USE[u.kind] || USE.prop) + (looks[id] ? ' Here: ' + looks[id].replace(/\.?$/, '.') : '') }; }) };
+}
+// One picture from a prompt and reference images, each with a label saying who or what it is and what to use from it.
+async function generateImage({ prompt, images, aspect }, files) {
+  const lines = [String(prompt || '').trim()];
+  if (images.length) lines.push('', 'Reference images, in order:', ...images.map((im, i) => `Image ${i + 1}: ${im.label || 'reference'}`));
+  const content = [{ type: 'text', text: lines.join('\n') }];
+  for (const im of images) content.push(await imagePart(path.join(files.UP, im.file), im.mime));
+  const { message, cost } = await router({ model: STILL_MODEL(), modalities: ['image', 'text'], image_config: { aspect_ratio: aspect }, messages: [{ role: 'user', content }] }, 'image');
+  const url = message.images && message.images[0] && message.images[0].image_url && message.images[0].image_url.url;
+  const m = url && /^data:(image\/[a-z+]+);base64,(.+)$/s.exec(url);
+  if (!m) throw new Error('The image model sent no picture back.' + (message.content ? ' It said: ' + String(message.content).slice(0, 200) : ''));
+  const ext = m[1] === 'image/png' ? '.png' : m[1] === 'image/webp' ? '.webp' : '.jpg';
+  return { buf: Buffer.from(m[2], 'base64'), ext, mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg', cost };
+}
+async function describeImage(file, mime) {
+  const { message, cost } = await router({ model: REVIEW_MODEL(), max_tokens: 3000, messages: [{ role: 'user', content: [{ type: 'text', text: 'Describe this image as a prompt an image model could use to recreate it: the subjects and what they wear and do, the setting, the time and light, the camera framing and angle, and the style. One paragraph, plain sentences, no preamble.' }, await imagePart(file, mime)] }] }, 'describe');
+  const text = String(message.content || '').trim(); if (!text) throw new Error('The model returned no description.');
+  return { text: text.slice(0, 3000), cost };
+}
+
+module.exports = { draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL, recipe, generateImage, describeImage };
