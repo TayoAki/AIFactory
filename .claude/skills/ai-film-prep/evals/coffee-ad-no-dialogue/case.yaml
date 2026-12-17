@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: coffee-ad-no-dialogue
+expected_outcome: |
+  A production pack for a 9:16, ~15 s product ad with no dialogue: one character sheet for the woman, an empty plate of the flat, a product sheet for the Ember Roast bag with its exact logo text, one camera look, no voice assets, prompts for each asset, and a one-clip plan.
