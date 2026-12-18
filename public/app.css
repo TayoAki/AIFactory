@@ -983,3 +983,5 @@ body.sx-on #board .seg button.on{background:#33353a;color:var(--ink)}
 #lib .card textarea{width:100%;font-family:inherit;font-size:13px;line-height:1.4;padding:6px 8px;resize:vertical}
 #lib .card label .mini{white-space:normal}
 .wzmake{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.bx-clip .gate>span{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.bx-clip .gate .gl+.gl{border-top:1px solid rgba(253,230,138,.2);padding-top:4px}
+#sx .sx-btn.on{border-color:var(--good);color:var(--good)}

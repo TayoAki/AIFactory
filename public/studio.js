@@ -161,6 +161,8 @@ function renderShow() {
       <label>Episode length<select data-sf="episodeLength">${EP_LENGTHS.map(([v, l]) => `<option value="${v}" ${v === Number(p.episodeLength || 150) ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <label>Look <span class="mini">one line each, added to every clip and every picture</span><textarea data-sf="always" rows="5">${esc(p.always || '')}</textarea></label>
       <label class="chk"><input type="checkbox" data-sf="boardFirst" ${p.boardFirst !== false ? 'checked' : ''}> Video only from an approved storyboard</label>
+      <label class="chk"><input type="checkbox" data-sf="checklistFirst" ${p.checklistFirst !== false ? 'checked' : ''}> Video only once the checklist's needed items are done (camera, pictures of the set and cast, outfits, light, voices)</label>
+      <div class="row"><button class="sx-btn small" data-sx="camera">${SH.hasCamera(p) ? 'Camera ✓ · change' : 'Set the camera'}</button><span class="mini">${SH.hasCamera(p) ? esc(short(SH.cameraLines(null, p).join(' · '), 140)) : 'One camera, lens and grade for every clip and still.'}</span></div>
       <label>Series notes <span class="mini">tone and treatment, read when boards are drafted</span><textarea data-sf="story" rows="6">${esc(p.story || '')}</textarea></label></div>` : ''}</div></div>`;
 }
 function addEpisodeDialog(blank) {
@@ -194,6 +196,7 @@ function newLookDialog(group) { // a character's named look: photos and notes, a
       <div class="sx-photos"><span class="sx-drop" data-nl="files">${ic('upload')} Add 1 to 3 natural photos, or describe the person below <span class="sx-mini">Browse</span></span>
         ${files.length ? `<span class="thumbs">${files.map((f, i) => `<span class="th"><img src="${URL.createObjectURL(f)}" alt=""><button class="x" data-nl="rm" data-i="${i}" title="Remove">×</button></span>`).join('')}</span>` : ''}
         <p class="sx-warn">${ic('warn')} Faces copy a photo's finish. A natural, unretouched photo gives more natural faces than a retouched or filtered one.</p></div>
+      <label>Voice <span class="mini">accent, where they are from, age; added to every clip they speak in</span><input type="text" id="nl-voice" placeholder="e.g. young woman from Atlanta, quick and confident"></label>
       <label>Default outfit and notes<textarea id="nl-note" rows="3" placeholder="e.g. 20-year-old Black woman, natural skin texture, cropped 90s leather club jacket, gold hoop earrings."></textarea></label></div>
       <aside class="sx-postbox"><div class="hd"><b>4-view character sheet</b><span class="mono">~$0.04</span></div><div class="pv four">${['Front', '3/4', 'Side', 'Full body'].map((x) => `<span><i>${ic('person')}</i><em class="mono">${x}</em></span>`).join('')}</div>
         <label class="chk"><input type="checkbox" id="nl-sheet" ${S.config.stills ? 'checked' : 'disabled'}> Make the sheet with Nano Banana after saving</label></aside></div>
@@ -210,11 +213,23 @@ function newLookDialog(group) { // a character's named look: photos and notes, a
     if (b.dataset.nl !== 'go') return;
     const g = $('#nl-group').value.trim(), ln = $('#nl-look').value.trim(); if (!g) { $('#nl-msg').innerHTML = '<div class="issues bad">Name the character.</div>'; return; }
     b.disabled = true; b.textContent = 'Saving…';
-    try { const r = await api('POST', '/api/subjects', { name: ln ? `${g} · ${ln}` : g, kind: 'person', group: g, note: $('#nl-note').value.trim() || undefined }); const sheet = $('#nl-sheet').checked;
+    try { const r = await api('POST', '/api/subjects', { name: ln ? `${g} · ${ln}` : g, kind: 'person', group: g, note: $('#nl-note').value.trim() || undefined }); const sheet = $('#nl-sheet').checked, voice = $('#nl-voice').value.trim();
+      if (voice) await api('PATCH', '/api/subjects/' + r.id, { voice });
       for (const f of files) await uploadFile(f, { subject: r.id });
       await sync(); d.close(); SX.showTab = 'cast'; if (location.hash !== '#/show/cast') location.hash = '#/show/cast'; else renderShow(); if (sheet) makeSheet(r.id); }
     catch (err) { b.disabled = false; label(); $('#nl-msg').innerHTML = `<div class="issues bad">${esc(err.message)}</div>`; } };
   draw(); d.showModal(); $(group ? '#nl-look' : '#nl-group').focus();
+}
+function voicesDialog(sids) { // how each speaker sounds, written once and added to every clip they speak in
+  if (!sids.length) return; const d = $('#dlg'); d.className = 'sx-dlg';
+  $('#dlg-in').innerHTML = `<div class="sx-dh"><div><h2>Voices</h2><p class="mini">Accent, where they are from, age. The same words go into every clip they speak in, so they sound the same from board to board.</p></div></div>
+    <div class="sx-form">${sids.map((id) => `<label>${esc(subj(id).name)}<input type="text" data-vo="${id}" value="${esc(subj(id).voice || '')}" placeholder="e.g. young woman from Atlanta, Atlanta accent, quick and confident"></label>`).join('')}</div>
+    <div class="sx-df"><span class="grow"></span><button class="sx-btn" data-x="0">Cancel</button><button class="sx-btn primary" data-vx="save">Save</button></div>`;
+  d.onchange = null; d.oninput = null; d.oncancel = null; d.ondragover = null; d.ondrop = null;
+  d.onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) return d.close(); if (b.dataset.vx !== 'save') return; b.disabled = true;
+    try { for (const inp of $$('#dlg [data-vo]')) { const v = inp.value.trim(); if (v !== (subj(inp.dataset.vo).voice || '')) { await api('PATCH', '/api/subjects/' + inp.dataset.vo, { voice: v }); subj(inp.dataset.vo).voice = v; } } d.close(); if (SX.view === 'ep') epBoards(SX.ep).forEach(refreshBoard); toast('Voices saved.'); }
+    catch (err) { b.disabled = false; showError(err); } };
+  d.showModal(); const f = $('#dlg [data-vo]'); if (f) f.focus();
 }
 async function makeSheet(id) {
   SX.busy[id] = true; if (SX.view === 'show') renderShow();
@@ -247,6 +262,7 @@ function boardHtml(s, k) { // one board, drawn as a frame on the episode canvas:
   const takes = s.takes.slice().reverse().slice(0, 4).map((t) => { const n = s.takes.indexOf(t) + 1, busy = ACTIVE.includes(t.status), on = s.chosen === t.id;
     return `<div class="tk ${on ? 'on' : ''}" data-take="${t.id}"><span class="tv" data-sx="play" title="Play this board in the player">${t.video ? `<video src="/files/videos/${esc(t.video)}#t=0.5" preload="metadata" muted playsinline></video>` : `<span class="ph">${busy ? 'Making…' : t.status === 'failed' ? 'Failed' : esc(t.status)}</span>`}</span>
       <span class="tm"><b>Take ${n}</b>${reviewBadge(t).replace('data-act="reviewshow"', 'data-sx="reviewshow"').replace('data-act="review"', 'data-sx="review"')}<button class="sx-mini ${on ? 'on' : ''}" data-sx="choose" ${t.video ? '' : 'disabled'} title="${t.video ? 'Use this take in the episode' : esc(t.error || t.status)}">${on ? 'In the episode ✓' : 'Use this take'}</button></span></div>`; }).join('');
+  const ck = (() => { try { return SH.checklist(s, S.project).items; } catch (e) { return []; } })(), mute = [...new Set(ck.filter((it) => it.state === 'todo' && it.fix && it.fix.type === 'voice').flatMap((it) => it.fix.sids || []))];
   const warn = r.errors[0] || r.warnings[0], more = r.errors.concat(r.warnings), ok = !r.errors.length, pics = s.sendMode === 'first' ? 1 : SH.boardItems(s, S.project).length;
   return `<section class="bx" data-board="${s.id}"><div class="bx-h" title="Drag here to move this board"><span class="bx-n">Board ${k + 1} ·</span><input class="bx-name" data-bf="name" value="${esc(s.name || '')}" placeholder="Name this board"><span class="mono dim">${secs}s · ${ps.length}/6 shots</span><span class="sx-pill ${st}">${stl}</span><span class="grow"></span>
       ${warn ? `<span class="sx-pill warn" title="${esc(more.join('\n'))}">${ic('warn')} ${esc(short(warn, 60))}${more.length > 1 ? ` (+${more.length - 1})` : ''}</span>` : ''}
@@ -261,7 +277,7 @@ function boardHtml(s, k) { // one board, drawn as a frame on the episode canvas:
       <div class="bx-slots">${slots.join('')}</div>
       <div class="bx-link"><i></i></div>
       <div class="bx-clip"><div class="ch">${ic('film')}<b>MAGI-2 clip</b><span class="grow"></span><span class="mono">${secs}s</span></div>
-        <div class="gate ${ok ? 'ok' : ''}">${ok ? `${ic('check')} Storyboard approved` : `${ic('warn')} ${esc(r.errors[0])}`}</div>
+        <div class="gate ${ok ? 'ok' : ''}">${ok ? `${ic('check')} Storyboard approved and checklist done` : `${ic('warn')}<span>${r.errors.map((x) => `<span class="gl">${esc(x.replace(/^Checklist: /, ''))}</span>`).join('')}<span class="row">${r.errors.some((x) => /^Checklist:.*camera/i.test(x)) ? '<button class="sx-mini" data-sx="camera">Set the camera</button>' : ''}${mute.length ? `<button class="sx-mini" data-sx="voices" data-sids="${mute.join(',')}">Add ${mute.length === 1 ? 'the voice' : 'voices'}</button>` : ''}</span></span>`}</div>
         <label class="mini">Sends<select data-bf="sendMode" title="How the board is sent to the video model"><option value="refs" ${s.sendMode !== 'first' ? 'selected' : ''}>All its pictures (${s.sendMode === 'first' ? 'set, cast, shots' : plural(pics, 'picture')})</option><option value="first" ${s.sendMode === 'first' ? 'selected' : ''}>Shot 1's still as the first frame</option></select></label>
         <button class="sx-btn primary" data-sx="gen" ${ok ? '' : `disabled title="${esc(r.errors[0])}"`}>Generate · ${money(costOf(s))}</button>
         <div class="tks">${takes || '<p class="mini">No takes yet. A clip is made only from an approved storyboard.</p>'}</div></div>
@@ -331,7 +347,7 @@ function renderStudio(full) {
   SX.shown = cur && cur.id; SX.mounted = n;
   sxEl().innerHTML = topBar(`${backBtn('#/show')}<span class="sx-ttl">${esc(p.name)}</span><span class="mono cyan">${esc(e.code)}</span>${e.title ? `<span class="sx-ttl sm">“${esc(e.title)}”</span>` : ''}
       <span class="sx-chip mono"><span>${fmt(x.secs)} of ${fmt(p.episodeLength || 150)}</span><i></i><span class="ok">${x.readyBoards}/${bs.length} boards ready</span></span>`,
-    `<button class="sx-btn small" data-sx="animatic" ${bs.some((s) => (s.panels || []).length) ? '' : 'disabled'}>${ic('film')} Animatic</button><button class="sx-btn small" data-sx="export">Export</button>
+    `<button class="sx-btn small ${SH.hasCamera(p) ? 'on' : ''}" data-sx="camera" title="One camera, lens and color grade for every clip and still, so the shots cut together">${SH.hasCamera(p) ? 'Camera ✓' : 'Camera'}</button><button class="sx-btn small" data-sx="animatic" ${bs.some((s) => (s.panels || []).length) ? '' : 'disabled'}>${ic('film')} Animatic</button><button class="sx-btn small" data-sx="export">Export</button>
       <button class="sx-btn primary small" data-sx="genall" ${x.ready.length ? '' : 'disabled title="No board is ready yet: every shot needs an approved still"'}>Generate ${x.ready.length} ready · ${money(x.ready.reduce((k, s) => k + costOf(s), 0))}</button>`) + `<div class="sx-studio ${SX.libOff ? 'nolib' : ''} ${SX.castOff ? 'nocast' : ''}">
     <aside class="sx-lib" id="sx-lib">${libHtml()}</aside>
     <main class="sx-center cv" id="cv"></main>
@@ -453,6 +469,8 @@ sxEl().addEventListener('click', async (e) => {
     else if (a === 'genall') { const ids = epBoards(SX.ep).filter((x) => boardStatus(x)[0] === 'ready').map((x) => x.id); preflight(ids, true); }
     else if (a === 'animatic') animatic(epBoards(SX.ep));
     else if (a === 'export') exportDialog();
+    else if (a === 'camera') openCamera();
+    else if (a === 'voices') voicesDialog(b.dataset.sids.split(',').filter((id) => subj(id)));
     else if (a === 'libtoggle' || a === 'casttoggle') { SX[a === 'libtoggle' ? 'libOff' : 'castOff'] = !SX[a === 'libtoggle' ? 'libOff' : 'castOff']; renderStudio(); }
     else if (a === 'libgen') { const prompt = $('#lb-prompt').value.trim(); if (!prompt) return; SX.busy.lib = true; $('#sx-lib').innerHTML = libHtml(); $('#lb-prompt').value = prompt;
       const f = SX.focus && scene(SX.focus), use = $('#lb-board') && $('#lb-board').checked && f, images = [];
@@ -495,7 +513,7 @@ sxEl().addEventListener('input', (e) => { // a shot's fields, typed on the board
 });
 sxEl().addEventListener('change', (e) => {
   const t = e.target, sf = t.dataset.sf;
-  if (sf === 'aspectRatio' || sf === 'episodeLength' || sf === 'boardFirst') { const v = sf === 'boardFirst' ? t.checked : sf === 'episodeLength' ? Number(t.value) : t.value; S.project[sf] = v; api('PATCH', '/api/project', { [sf]: v }).catch(showError); return; }
+  if (sf === 'aspectRatio' || sf === 'episodeLength' || sf === 'boardFirst' || sf === 'checklistFirst') { const v = sf === 'boardFirst' || sf === 'checklistFirst' ? t.checked : sf === 'episodeLength' ? Number(t.value) : t.value; S.project[sf] = v; api('PATCH', '/api/project', { [sf]: v }).catch(showError); return; }
   const bel = t.closest('[data-board]'), s = bel && scene(bel.dataset.board); if (!s) return;
   if (t.dataset.bf === 'sendMode') { setBoard(s, { sendMode: t.value }); refreshBoard(s); }
   else if (t.dataset.bf) refreshBoard(s);

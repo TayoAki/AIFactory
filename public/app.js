@@ -385,6 +385,7 @@ async function openCamera() {
       const c = {}; for (const [k] of SH.CAMERA) { const v = String(draft[k] || '').replace(/\s+/g, ' ').trim(); if (v) c[k] = v; }
       S.project.camera = c; cameraBtn(); S.project.scenes.forEach(updateRow); const ed = $('#editor'); if (ed._sigs) { ed._sigs = {}; edDerived(true); } totals(); d.close();
       toast(SH.hasCamera(S.project) ? 'Camera saved. Every clip and still now uses it.' : 'Camera cleared.');
+      if (typeof SX !== 'undefined' && SX.view === 'ep') renderStudio(); else if (typeof SX !== 'undefined' && SX.view === 'show') renderShow(); // the studio's gates and buttons follow it
     } catch (err) { b.disabled = false; showError(err); }
   };
   draw(); d.showModal();
