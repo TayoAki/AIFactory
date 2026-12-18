@@ -15,7 +15,7 @@ The app opens on **Home**: your shows as posters, with "Continue editing" on the
 The show screens use their own look: a neutral dark slate that does not tint skin tones, cobalt and cyan accents, Crimson Pro titles, Commissioner for the interface and Spline Sans Mono for timecodes and costs. The fonts are served from the app itself (`public/vendor/fonts`).
 
 
-- **Centre: the episode canvas.** Every board is a frame on one canvas, laid out top to bottom: its **references** (the set and up to 3 character looks, with the set, light and sound lines and any voice-over), wired into its **6 shots**, wired into a **MAGI-2 clip** card. Drag a frame by its header to move it; the board strip at the top and the player jump to a frame. The clip card shows whether the storyboard is approved, what it sends, the cost and its takes; **Generate** works only once every shot has an approved still. Free steps from the canvas tools (prompts, references, Nano Banana, templates and the rest, see Canvas below) sit beside the frames: wire a picture step's output into a shot to make it that shot's still, or drag out of a shot's right-hand dot to use its still in a step. Each episode has its own canvas; the older shared canvas stays under Classic. The ‹ and › handles hide the library and the cast for more room. Each board becomes one clip of up to 30 seconds: **6 shot slots**, then **3 character slots** (a cast look and what they wear here), a **set slot**, and the set, light and sound lines. "Draft boards from script" fills them from the episode's script (with an AI key, one call per episode, nothing generated). Older scenes can be turned into boards in one click, filled from their sequences.
+- **Centre: the episode canvas.** Every board is a frame on one canvas, laid out top to bottom: its **references** (the set and up to 3 character looks, with the set, light and sound lines and any voice-over), wired into its **6 shots**, wired into a **MAGI-2 clip** card. Drag a frame by its header to move it; the board strip at the top and the player jump to a frame. The clip card shows whether the storyboard is approved, what it sends, the cost and its takes; **Generate** works only once every shot has an approved still and the checklist's needed items are done; the clip card lists what is missing, with **Set the camera** and **Add voices** buttons where those are the reason (the camera is also in the studio's top bar and the show's Settings, with the switch for the checklist). Free steps from the canvas tools (prompts, references, Nano Banana, templates and the rest, see Canvas below) sit beside the frames: wire a picture step's output into a shot to make it that shot's still, or drag out of a shot's right-hand dot to use its still in a step. Each episode has its own canvas; the older shared canvas stays under Classic. The ‹ and › handles hide the library and the cast for more room. Each board becomes one clip of up to 30 seconds: **6 shot slots**, then **3 character slots** (a cast look and what they wear here), a **set slot**, and the set, light and sound lines. "Draft boards from script" fills them from the episode's script (with an AI key, one call per episode, nothing generated). Older scenes can be turned into boards in one click, filled from their sequences.
 - **Left: the library.** Make a picture from a description (optionally from the board you are on), upload pictures, and drag them onto a shot or the set. The **Script** tab lists the episode's lines; drag one onto a shot and dialogue goes into its lines, anything else into what the camera sees. **Voice-over** lists V.O. lines and recordings; a recording dropped on a board plays over it in the player and the export, and is not sent to the video model.
 - **Right: the cast.** Drag a look onto a character slot, a place onto the set slot.
 - **Each shot:** type what's happening, its dialogue and any voice-over straight into the shot's card. Draw (from the board's set and characters and the shot before it, about $0.04), Approve, or click its picture to edit seconds, shot size, angle, movement, sound and on-screen text.
@@ -70,13 +70,35 @@ The canvas and the grid are the same storyboard. A **Storyboard shot** step take
 
 **Reviews.** Every finished take is checked automatically: one frame per second and the audio go to a review model (`REVIEW_MODEL`, default google/gemini-4-neon) with the prompt the take was made from. It scores the take out of 10, checks every line of dialogue, and lists problems with the second they happen (clothes that change, a room that changes, faces that look off, objects from the wrong era, music where there should be none). The score shows under the take; click it for the details. A review costs about $0.04 and needs an OpenRouter key and ffmpeg on the server. It can miss lip-sync and fast motion, so watch the take too.
 
+## Before you generate: the checklist
+
+Every scene has a "Before you generate" panel above its text. It checks the scene against what a clip needs to come out consistent (the method in `research/rourke-heath/BEFORE_YOU_GENERATE.md`), ticks off what is already there, and gives a button that fixes each thing that is not:
+
+- **Look.** One camera for the whole film: "Camera" at the top sets the camera, lens, focal length, depth of field, texture and color grade once (or start from a cinema, 1990s film or phone look). It is written into every clip and every storyboard still, so the shots look like one camera filmed them. A scene's own Lens, Style or Color choice replaces the matching line for that scene.
+- **Story.** The scene is written as timed shots, and its dialogue fits: about 2 spoken words a second. More and the voices speed up, so the panel offers to lengthen the clip.
+- **Characters.** A picture or sheet of everyone in the scene, and what each one wears, written for the sequence or in the scene's note for them.
+- **Voices.** Everyone who speaks has a voice: the "Voice" box on their card (accent, where they are from, age). It goes into every clip they speak in.
+- **Location.** An empty picture of the place, plus the sequence's time and light and its background life (who moves behind the action).
+- **Props.** A picture or sheet of every prop the scene names.
+- **Generation.** References in the order place, people, props; a warning when a clip that starts on panel 1's still will not send the reference pictures; and the storyboard approvals.
+
+**Making the pictures in the app.** A missing picture of a person, place or prop can be made right there: "Make one" in the checklist, "Make it here" on the setup cards, or "Make a character sheet" (empty picture of the place, prop sheet) on the card under "Edit details". It uses the image model that draws the storyboard stills (about $0.07 each, through OpenRouter):
+
+- **A person:** a character sheet on white, with front, side and back views, a face close-up and a height ruler, in the same clothes throughout.
+- **A place:** one empty frame of the location in the film's shape and in the series camera look: no people, lived in.
+- **A prop:** a sheet with front, side, back and top views, plus a close-up of any label.
+
+It draws from the card's photos when it has them (keeping the face, layout or design) and otherwise from its "Describe it" box: who they are and what they wear, the place and its light, or what the object is and any text on it. The new picture goes first on the card, so it is the one sent first; earlier pictures stay until you remove them, and "Make another" starts again from the photos.
+
+Items marked NEEDED stop the Generate button until they are done; the rest are advice. To generate anyway, untick "Only generate when everything needed is done" at the bottom of the panel.
+
 ## Sequences: keeping clips consistent
 
 Each clip is generated on its own, so anything it is not told gets reinvented: clothes, the room, the light, the music. A sequence is a run of scenes in one place and time, and it gives every clip in it the same things. "Sequences" above the scene list opens them.
 
 - **References in a fixed order.** The place first, then the people, then the props, sent with every clip in the sequence whether or not that scene's text names them.
 - **What each one is here.** A line beside each reference: what a person wears in this sequence, which landmarks of a place to keep. It is written into that reference's note in the same words every time.
-- **The set, the time and light, the sound.** One line each, added to every clip under the guide's "Visual and sound continuity" heading.
+- **The set, the background life, the time and light, the sound.** One line each, added to every clip under the guide's "Visual and sound continuity" heading.
 - **In every scene of the series.** Lines that go on every prompt, such as natural skin texture and no background music.
 
 "Group scenes for me" starts a sequence at each episode, scene heading and newly named place; check what it makes. Two more tools sit on a sequence:
@@ -98,12 +120,13 @@ One project is open at a time. Starting or opening another puts the current one 
 
 ## Setting up a series, step by step
 
-"Series setup" at the top walks through the same things in four steps, and opens by itself on a new, empty project:
+"Series setup" at the top walks through the same things in five steps, and opens by itself on a new, empty project. Along the way it covers the series-wide part of the "Before you generate" checklist, so a new series starts ready:
 
 1. **Your series.** With an AI key set, this is a short interview: it asks one question at a time (what it is about, the lead, the others, the places, the format, the style, how episode 1 opens) and a summary fills in beside it. Say "you decide" to let it choose, and press "Use this and continue" when it looks right; nothing is saved before that. Without a key, or if you prefer, it is a short form: the name, the shape of the video, and a few sentences about the story.
-2. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions.
-3. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out.
-4. **First episode.** Plan scenes from your story or a script, or go straight to writing scene 1.
+2. **The look.** One camera for the whole series: camera, lens, focal length, depth of field, texture and color grade, or start from a cinema, 1990s film or phone look. A preview shows the lines every clip and still will get. "Camera" at the top changes it later.
+3. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions. Each person has a Voice box (accent, where they are from, age), which goes into every clip they speak in.
+4. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out. Each card says what makes a good reference: a character sheet (front, side, back, a face close-up and height), an empty picture of a place (no people), a prop sheet from several angles. It shows a tick once it has one. "Make it here" draws it with the image model from the card's photos or from what you type in its box, and "or copy a prompt for another tool" copies a prompt with the series look written in.
+5. **First episode.** A ready check first: the look, a picture of everyone and everything, and a voice for everyone who speaks, each with a button back to the step that fixes it. Then plan scenes from your story or a script, or go straight to writing scene 1.
 
 Everything is saved as you go, so you can stop at any step. Nothing is generated or charged.
 

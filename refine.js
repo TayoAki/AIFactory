@@ -60,7 +60,7 @@ ${DRAMA.POLISH}
 Return only the prompt, with no preamble and no code fences.`;
 
 async function ai(scene, project) {
-  const same = SH.continuityLines(scene, project);
+  const same = SH.cameraLines(scene, project).concat(SH.continuityLines(scene, project)); // the app adds these to the prompt itself; the rewrite must agree with them
   const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none yet)';
   const user = `Clip duration: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast and references available:\n${cast}${String(project.story || '').trim() ? '\n\nSeries notes (tone, style and treatment to follow; do not add events from them):\n' + String(project.story).trim().slice(0, 3000) : ''}${same.length ? '\n\nContinuity for this sequence. The app adds these exact lines to the prompt itself, so do not repeat them; write shots that agree with them, and never give anyone different clothes or move the furniture:\n' + same.join('\n') : ''}\n\nRough description:\n${scene.prompt}`;
   let text; try { text = await llm.chat({ system: SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 3500, what: 'AI refine' }); }

@@ -103,7 +103,7 @@ async function draftPanels(scene, project, uid) {
   let out = null, engine = 'builtin';
   if (llm.available()) {
     const cast = Object.values(project.subjects).filter((u) => u.named).map((u) => `- ${u.name} (${(SH.KINDS[u.kind] || ['reference'])[0].toLowerCase()})`).join('\n') || '(none)';
-    const same = SH.continuityLines(scene, project);
+    const same = SH.cameraLines(scene, project).concat(SH.continuityLines(scene, project));
     const ask = `Clip length: ${Number(scene.duration)} seconds\nAspect ratio: ${project.aspectRatio}\nCast:\n${cast}${same.length ? '\n\nWhat stays the same in this sequence (shots must agree with it):\n' + same.join('\n') : ''}${String(project.story || '').trim() ? '\n\nSeries notes (tone and treatment):\n' + String(project.story).trim().slice(0, 2500) : ''}\n\nScene:\n${scene.prompt}`;
     try {
       const j = llm.json(await llm.chat({ system: PANEL_SYSTEM, messages: [{ role: 'user', content: ask }], maxTokens: 6000, what: 'storyboard' }));
@@ -156,6 +156,8 @@ function stillPrompt(scene, panel, project, refs) {
   if (panel.onscreen) lines.push(`The only text visible in the frame, exactly: "${panel.onscreen}"`);
   const same = SH.continuityLines(scene, project).filter((x) => !/^Sound:|musical score|subtitles|captions/i.test(x));
   if (same.length) lines.push('', ...same);
+  const cam = SH.cameraLines(scene, project); // the film's one camera, so stills match the clips and each other
+  if (cam.length) lines.push('', ...cam);
   return lines.join('\n');
 }
 async function makeStill(scene, panel, project, files) {
@@ -267,11 +269,35 @@ async function draftBoards(script, project, uid) {
   }).filter((b) => b.panels.length);
   return { engine, boards: out, lost: lostLines({ prompt: script }, out.flatMap((b) => b.panels)) };
 }
-const SHEET_PROMPT = (u) => `A character reference sheet for a TV production, photoreal. One image showing the same person four times side by side on a plain light-gray studio background: front view, three-quarter view, side profile, and a full-body standing pose. Neutral expression, even soft studio light, natural skin texture with visible pores, no retouching or beauty filter. Plain, simple clothes (a fitted plain T-shirt and dark jeans) so the clothes do not get in the way. Small plain labels under each view are allowed; no other text.
-The person: ${u.name}${u.note ? '. ' + u.note : ''}.`;
+// ---------- reference sheets ----------
+// The checklist's references, made in the app with the still model: a character sheet, an empty picture of a place, or
+// a prop sheet. Drawn from the subject's own photos (earlier sheets are left out, so a redo starts from the photos) and
+// from a description: the one sent with the request, the card's "Describe it" box, or its notes.
+const SHEET_PROMPT = (u, dressed) => `A character reference sheet for a TV production, photoreal. One image showing the same person four times side by side on a plain light-gray studio background: front view, three-quarter view, side profile, and a full-body standing pose. Neutral expression, even soft studio light, natural skin texture with visible pores, no retouching or beauty filter. ${dressed ? 'Dress them as described below, in exactly the same clothes, shoes and accessories in every view.' : 'Plain, simple clothes (a fitted plain T-shirt and dark jeans) so the clothes do not get in the way.'} Small plain labels under each view are allowed; no other text.
+The person: ${u.name}.`;
+function placePrompt(u, project, desc, refs) {
+  return [`One photoreal frame of ${u.name}, completely empty: no people and no animals. A ${project.aspectRatio} still from a film, with no text, captions, labels or borders.`,
+    desc ? 'The place: ' + desc : '',
+    refs ? 'Keep the layout, furniture, materials and colors of the place in the reference photos, and leave out any people in them.' : '',
+    'Make it feel lived in: wear, small clutter and signs of everyday life, not a clean showroom.',
+    ...SH.cameraLines(null, project)].filter(Boolean).join('\n');
+}
+function propPrompt(u, desc, refs) {
+  return [`A prop sheet of ${u.name} on a plain white background: one image showing it from the front, the side, the back and the top, plus a close-up of any label, logo or detail. Photoreal, even studio light, no other objects.`,
+    'Write no titles, view names, captions or labels on the sheet; only text that is really on the object.',
+    desc ? 'The object: ' + desc : '',
+    refs ? 'Keep its exact shape, size, colors, materials, text and markings from the reference photos.' : '',
+    'Any text on it is spelled exactly as given.'].filter(Boolean).join('\n');
+}
 async function makeSheet(u, project, files, description) {
-  const imgs = SH.subjectMedia(project, Object.keys(project.subjects).find((id) => project.subjects[id] === u)).map((m) => project.media[m.id]).filter((m) => m.kind === 'image').slice(0, 3);
-  return generateImage({ prompt: SHEET_PROMPT(u) + (description ? '\nWhat they look like: ' + description : '') + (imgs.length ? '\nKeep exactly the face, hairstyle and build of the person in the reference photos.' : ''), images: imgs.map((m) => ({ file: m.file, mime: m.mime, label: u.name + '. Keep the face, hairstyle and body proportions.' })), aspect: '16:9' }, files);
+  const sid = Object.keys(project.subjects).find((id) => project.subjects[id] === u), kind = u.kind || 'person';
+  const note = /^\s*(keep|leave out)\b/i.test(u.note || '') ? '' : String(u.note || '').trim(); // the guide's keep/leave wording is not a description
+  const desc = String(description || '').trim() || String(u.desc || '').trim() || note;
+  const imgs = SH.subjectMedia(project, sid).map((m) => project.media[m.id]).filter((m) => m.kind === 'image' && !m.sheetOf).slice(0, 3);
+  if (!imgs.length && !desc) throw new Error(`Describe ${u.name} first, or add a photo to draw it from.`);
+  if (kind === 'place') return generateImage({ prompt: placePrompt(u, project, desc, imgs.length), images: imgs.map((m) => ({ file: m.file, mime: m.mime, label: u.name + '. Keep the layout, furniture and look of this place.' })), aspect: project.aspectRatio }, files);
+  if (kind === 'prop') return generateImage({ prompt: propPrompt(u, desc, imgs.length), images: imgs.map((m) => ({ file: m.file, mime: m.mime, label: u.name + '. Keep its shape, colors and markings.' })), aspect: '16:9' }, files);
+  return generateImage({ prompt: SHEET_PROMPT(u, !!desc) + (desc ? '\nWhat they look like: ' + desc : '') + (imgs.length ? '\nKeep exactly the face, hairstyle and build of the person in the reference photos.' : ''), images: imgs.map((m) => ({ file: m.file, mime: m.mime, label: u.name + '. Keep the face, hairstyle and body proportions.' })), aspect: '16:9' }, files);
 }
 async function makePoster(project, files) {
   const people = Object.values(project.subjects).filter((u) => u.named && (u.kind || 'person') === 'person').slice(0, 2);

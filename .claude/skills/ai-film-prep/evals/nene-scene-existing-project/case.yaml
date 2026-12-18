@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: nene-scene-existing-project
+expected_outcome: |
+  Run inside the Scene Grid repository, whose sample project (seed/project.json) already has this story. A short production pack that builds on the project: its 9:16 early-1990s Atlanta look, the established wardrobe and continuity rules, clips split by place, a sheet for the car, empty plates for outside the condo and his house, and NeNe's pleading written as draft lines.

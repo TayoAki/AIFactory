@@ -951,3 +951,37 @@ body.sx-on #board .seg button.on{background:#33353a;color:var(--ink)}
 .cv-ep.bx-empty h3{margin:0;font-family:var(--serif);font-size:26px;font-weight:600}.cv-ep.bx-empty p{margin:0;color:var(--on2)}
 .cv-ep .bx-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
 .cv-ep .bx-tabs button{flex:none}
+/* ready-to-generate checklist */
+.checkp{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:#fff}
+.checkp>summary{cursor:pointer;padding:8px 12px;display:flex;gap:10px;align-items:baseline;list-style:none}
+.checkp>summary::-webkit-details-marker{display:none}
+.checkp>summary b{color:#b45309}
+.checkp.ready>summary b{color:#15803d}
+.checkp .ckg{padding:0 12px 6px}
+.checkp .ckg .h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:6px 0 2px}
+.checkp ul{list-style:none;margin:0;padding:0}
+.cki{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:start;padding:5px 0;border-top:1px solid #f1f1f5}
+.cki .ic{font-weight:700;text-align:center}
+.cki.ok .ic{color:#15803d}.cki.warn .ic{color:#b45309}.cki.todo .ic{color:#9ca3af}
+.cki.ok .tx b{font-weight:500;color:var(--mute)}
+.cki .tx small{display:block;color:var(--mute);font-size:12px;line-height:1.35}
+.cki .req{font-size:10px;font-weight:700;text-transform:uppercase;color:#b91c1c;background:#fef2f2;border-radius:4px;padding:1px 5px}
+.cki .fx{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:300px}
+.checkp .ckfirst{display:block;padding:6px 12px 10px}
+/* camera dialog */
+.camgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:10px 0}
+.camgrid label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
+.campre{white-space:pre-wrap;background:#fafafd;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.45 ui-monospace,monospace;margin:4px 0 0}
+/* setup: the look, voices, readiness */
+.wzrow.cast{display:grid;grid-template-columns:auto minmax(0,1fr) 118px minmax(0,1.3fr) 84px}.wzrow.cast>:last-child{justify-self:end}.wzrow input.wzvoice{font-weight:400}
+.wzguide{margin:4px 0 6px;line-height:1.4;white-space:normal}
+.okt{color:var(--ok);font-size:12px;font-weight:600}
+.wzready{border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px;margin:0 0 12px}
+.wzready .h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:8px 0 2px;display:flex;gap:8px;align-items:baseline}
+.wzready .h .mini,.wzready .h .okt{text-transform:none;letter-spacing:0}
+.wzdesc{width:100%;font-family:inherit;font-size:12px;line-height:1.4;padding:6px 8px;margin:0 0 6px;resize:vertical}
+#lib .card textarea{width:100%;font-family:inherit;font-size:13px;line-height:1.4;padding:6px 8px;resize:vertical}
+#lib .card label .mini{white-space:normal}
+.wzmake{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.bx-clip .gate>span{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.bx-clip .gate .gl+.gl{border-top:1px solid rgba(253,230,138,.2);padding-top:4px}
+#sx .sx-btn.on{border-color:var(--good);color:var(--good)}

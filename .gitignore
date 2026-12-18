@@ -1,3 +1,4 @@
 data/
 .env
 tools/editor/node_modules/
+research/*/transcripts/

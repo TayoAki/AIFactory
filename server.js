@@ -127,7 +127,7 @@ function normalize() {
   P.logline = typeof P.logline === 'string' ? P.logline : ''; P.episodeLength = Math.max(30, Math.min(1800, Number(P.episodeLength) || 150));
   P.library = (Array.isArray(P.library) ? P.library : []).filter((id) => P.media[id]); if (P.poster && !P.media[P.poster]) P.poster = null;
   P.episodes = cleanEpisodes(P.episodes);
-  P.sequences = P.sequences && typeof P.sequences === 'object' ? P.sequences : {}; P.always = typeof P.always === 'string' ? P.always : '';
+  P.sequences = P.sequences && typeof P.sequences === 'object' ? P.sequences : {}; P.always = typeof P.always === 'string' ? P.always : ''; P.camera = cleanCamera(P.camera);
   for (const id of Object.keys(P.sequences)) cleanSequence(P.sequences[id]);
   for (const id of Object.keys(P.media)) if (!mediaInUse(id)) dropMedia(id); // files no longer used anywhere
   P.ignoredNames = P.ignoredNames || [];
@@ -469,10 +469,12 @@ function addSubjectNamed(name, kind) { // finds a cast entry by name, or adds on
   const id = uid('u_'); kind = SH.KINDS[kind] ? kind : 'person'; P.subjects[id] = { tag: '', name: String(name).trim().slice(0, 80), kind, aliases: '', note: SH.KINDS[kind][1], named: true, media: [] }; P.subjects[id].tag = uniqueTag(name, id); return id;
 }
 let balanceCache = { at: 0, value: null, router: null };
-// A sequence: scenes in one place and time that share references (in a fixed order), a set line, light, wardrobe and sound.
+// The film's one camera look: only the known fields, as short plain text.
+function cleanCamera(c) { const out = {}; for (const [k] of SH.CAMERA) { const v = c && typeof c[k] === 'string' ? c[k].replace(/\s+/g, ' ').trim().slice(0, 120) : ''; if (v) out[k] = v; } return out; }
+// A sequence: scenes in one place and time that share references (in a fixed order), a set line, background life, light, wardrobe and sound.
 function cleanSequence(q) {
   const text = (x, n) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, n);
-  q.name = text(q.name, 80) || 'Sequence'; q.set = text(q.set, 500); q.light = text(q.light, 300); q.sound = text(q.sound, 300);
+  q.name = text(q.name, 80) || 'Sequence'; q.set = text(q.set, 500); q.life = text(q.life, 300); q.light = text(q.light, 300); q.sound = text(q.sound, 300);
   q.refs = [...new Set((Array.isArray(q.refs) ? q.refs : []).filter((id) => P.subjects[id]))].slice(0, 16);
   const looks = {}; for (const id in q.looks && typeof q.looks === 'object' ? q.looks : {}) if (P.subjects[id] && text(q.looks[id], 400)) looks[id] = text(q.looks[id], 400); q.looks = looks;
   return q;
@@ -570,6 +572,8 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.name === 'string') P.name = b.name.slice(0, 200);
       if (typeof b.story === 'string') P.story = b.story.slice(0, 8000);
       if (typeof b.boardFirst === 'boolean') P.boardFirst = b.boardFirst;
+      if (typeof b.checklistFirst === 'boolean') P.checklistFirst = b.checklistFirst; // the ready-to-generate checklist must be complete before a clip is generated
+      if (b.camera && typeof b.camera === 'object') P.camera = cleanCamera(b.camera); // one camera look for the whole film
       if (typeof b.logline === 'string') P.logline = b.logline.slice(0, 600);
       if (b.episodeLength != null) P.episodeLength = Math.max(30, Math.min(1800, Number(b.episodeLength) || 150));
       if (b.poster === null || (typeof b.poster === 'string' && P.media[b.poster] && P.media[b.poster].kind === 'image')) P.poster = b.poster;
@@ -682,14 +686,6 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 200, { scene: s });
     }
-    if (M === 'POST' && (m = p.match(/^\/api\/subjects\/([\w]+)\/sheet$/))) { // a reference sheet (four views) made with the image model
-      const u = P.subjects[m[1]]; if (!u) return send(res, 404, { error: 'Not found.' }); const b = await readJson(req);
-      try { const r = await SB.makeSheet(u, P, { UP }, String(b.description || '').slice(0, 1000)), id = uid('m_'), file = id + r.ext; await fsp.writeFile(path.join(UP, file), r.buf);
-        P.media[id] = { file, name: `${u.name} sheet`, mime: r.mime, kind: 'image', bytes: r.buf.length, duration: null, assetId: null, cost: r.cost };
-        const v = P.subjects[m[1]]; if (v) v.media.unshift({ id, where: 'a sheet showing several views; use the design only, not the layout' }); // the sheet becomes the main picture
-        P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4); save(); return send(res, 200, { id, media: P.media[id], cost: r.cost });
-      } catch (e) { return send(res, 400, { error: e.message }); }
-    }
     if (M === 'POST' && p === '/api/library/generate') { // a picture into the library, from a prompt and optional references
       const b = await readJson(req), images = (Array.isArray(b.images) ? b.images : []).slice(0, 10).filter((x) => x && P.media[x.media] && P.media[x.media].kind === 'image').map((x) => ({ file: P.media[x.media].file, mime: P.media[x.media].mime, label: String(x.label || '').slice(0, 600) }));
       if (!String(b.prompt || '').trim()) return send(res, 400, { error: 'Describe the picture first.' });
@@ -737,7 +733,7 @@ const server = http.createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/sequences\/([\w]+)$/))) {
       const q = P.sequences[m[1]]; if (!q) return send(res, 404, { error: 'Sequence not found.' });
       if (M === 'PATCH') {
-        const b = await readJson(req); for (const k of ['name', 'set', 'light', 'sound', 'refs', 'looks']) if (k in b) q[k] = b[k]; cleanSequence(q);
+        const b = await readJson(req); for (const k of ['name', 'set', 'life', 'light', 'sound', 'refs', 'looks']) if (k in b) q[k] = b[k]; cleanSequence(q);
         if (Array.isArray(b.scenes)) for (const s of P.scenes) { if (b.scenes.includes(s.id)) s.sequence = m[1]; else if (s.sequence === m[1]) s.sequence = null; }
         save(); return send(res, 200, { sequence: q });
       }
@@ -825,6 +821,18 @@ const server = http.createServer(async (req, res) => {
       }
       save(); return send(res, 200, { named, merged });
     }
+    if (M === 'POST' && (m = p.match(/^\/api\/subjects\/([\w]+)\/sheet$/))) { // a character sheet (four views), empty place or prop sheet, made by the still model; "description" is optional
+      const u = P.subjects[m[1]]; if (!u) return send(res, 404, { error: 'Not found.' });
+      if (!['person', 'place', 'prop'].includes(u.kind || 'person')) return send(res, 400, { error: 'Sheets are made for people, places and props.' });
+      try {
+        const b = await readJson(req), r = await SB.makeSheet(u, P, { UP }, String(b.description || '').slice(0, 1000)), id = uid('m_'), file = id + r.ext, kind = u.kind || 'person';
+        await fsp.writeFile(path.join(UP, file), r.buf);
+        P.media[id] = { file, name: `${{ person: 'Character sheet', place: 'Empty place', prop: 'Prop sheet' }[kind]}: ${u.name}`, mime: r.mime, kind: 'image', bytes: r.buf.length, duration: null, assetId: null, sheetOf: m[1], cost: r.cost };
+        P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4);
+        const v = P.subjects[m[1]]; if (v) v.media = [{ id, where: kind === 'place' ? '' : SH.SHEET }].concat(v.media || []); // first, so it is the one sent first
+        save(); return send(res, 200, { id, media: P.media[id], cost: r.cost, subject: v || null });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if ((m = p.match(/^\/api\/subjects\/([\w]+)$/))) {
       const s = P.subjects[m[1]]; if (!s) return send(res, 404, { error: 'Subject not found.' });
       if (M === 'PATCH') {
@@ -844,6 +852,8 @@ const server = http.createServer(async (req, res) => {
         }
         if (typeof b.kind === 'string' && SH.KINDS[b.kind]) { if (!s.note || s.note === SH.KINDS[s.kind][1]) s.note = s.named ? SH.KINDS[b.kind][1] : ''; s.kind = b.kind; }
         if (typeof b.aliases === 'string') s.aliases = b.aliases.slice(0, 200);
+        if (typeof b.voice === 'string') s.voice = b.voice.replace(/\s+/g, ' ').trim().slice(0, 300); // how they sound: accent, origin, age
+        if (typeof b.desc === 'string') s.desc = b.desc.replace(/\s+/g, ' ').trim().slice(0, 600); // what it looks like, used to make its sheet
         if (typeof b.group === 'string') s.group = b.group.trim().slice(0, 80); // looks of one character share a group
         if (Array.isArray(b.keep) || Array.isArray(b.leave)) { // ticked choices rewrite the note in the guide's form
           s.keep = (Array.isArray(b.keep) ? b.keep : s.keep || []).filter((x) => (SH.KEEP[s.kind] || []).includes(x)); s.leave = (Array.isArray(b.leave) ? b.leave : s.leave || []).filter((x) => (SH.LEAVE[s.kind] || []).includes(x));
@@ -963,7 +973,7 @@ const server = http.createServer(async (req, res) => {
       shelve();
       const eps = splitEpisodes(b.script), episodes = {}; eps.forEach((x) => { episodes[x.n] = { title: x.title, code: x.code, script: x.script }; });
       if (!eps.length && b.show) episodes[1] = { title: '', code: '101', script: '' };
-      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio) ? b.aspectRatio : P.aspectRatio, logline: String(b.logline || '').slice(0, 600), episodeLength: Math.max(30, Math.min(1800, Number(b.episodeLength) || 150)), episodes, library: [], poster: null, boardFirst: true, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: String(b.always || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n'), canvas: { nodes: [], edges: [], view: { x: 0, y: 0, z: 1 } } };
+      P = { version: 2, name: String(b.name || 'Untitled project').slice(0, 200), aspectRatio: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio) ? b.aspectRatio : P.aspectRatio, logline: String(b.logline || '').slice(0, 600), episodeLength: Math.max(30, Math.min(1800, Number(b.episodeLength) || 150)), episodes, library: [], poster: null, boardFirst: true, pricingMode: 'realtime', rates: P.rates, scenes: [newScene({ name: 'Scene 1' })], media: {}, subjects: {}, batches: [], ignoredNames: [], story: String(b.story || '').slice(0, 8000), sequences: {}, always: String(b.always || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n'), canvas: { nodes: [], edges: [], view: { x: 0, y: 0, z: 1 } }, camera: {} };
       if (b.show) P.scenes = []; // a show starts with episodes, not a blank scene
       trash = null; save(); return send(res, 200, { ok: true });
     }
