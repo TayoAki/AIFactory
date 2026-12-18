@@ -39,14 +39,16 @@ const CV_TEMPLATES = [
   { id: 'edit', name: 'Edit a still', tip: 'Change one thing in a picture, then compare before and after', build: (x, y) => { const r = cvNew('ref', x, y, {}, 'Original'), p = cvNew('prompt', x, y + 400, { text: 'Change only this: \nKeep everything else exactly the same: the faces, the clothes, the set, the light and the framing.' }), i = cvNew('image', x + 380, y, {}, 'Edited'), c = cvNew('compare', x + 760, y, {}); cvLink(r, i, 'refs'); cvLink(p, i, 'prompt'); cvLink(r, c, 'a'); cvLink(i, c, 'b'); } },
   { id: 'redraw', name: 'Describe and redraw', tip: 'Read a picture into words, edit them, and draw it again', build: (x, y) => { const r = cvNew('ref', x, y, {}), d = cvNew('describe', x + 340, y, {}), i = cvNew('image', x + 700, y, {}); cvLink(r, d, 'image'); cvLink(d, i, 'prompt'); } },
 ];
-const cvC = () => { const p = S.project; if (!p.canvas) p.canvas = { nodes: [], edges: [], view: { x: 0, y: 0, z: 1 } }; return p.canvas; };
+const cvC = () => { // the episode's canvas in the studio, or the older shared workspace in Classic
+  const p = S.project; if (CV.ep) { const cs = p.canvases || (p.canvases = {}); const c = cs[CV.ep] || (cs[CV.ep] = { nodes: [], edges: [], view: { x: 0, y: 0, z: 0.7 }, frames: {} }); if (!c.frames) c.frames = {}; return c; }
+  if (!p.canvas) p.canvas = { nodes: [], edges: [], view: { x: 0, y: 0, z: 1 } }; return p.canvas; };
 const node = (id) => cvC().nodes.find((n) => n.id === id);
 const nid = (k) => k + Math.random().toString(16).slice(2, 10);
 const ins = (n, port) => cvC().edges.filter((e) => e.b === n.id && e.bp === port).map((e) => node(e.a)).filter(Boolean);
 const firstImage = (sid) => { const m = subjMedia(sid).find((x) => med(x.id) && med(x.id).kind === 'image'); return m ? m.id : null; };
 const imgUrl = (id) => { const m = id && med(id); return m && m.file ? '/files/uploads/' + esc(m.file) : null; };
 const linesOf = (n) => String(n.data.text || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, MAX_PICS);
-const cvOn = () => !!$('#cv') && !$('#board').hidden;
+const cvOn = () => { const el = $('#cv'); return !!el && el.offsetParent !== null; };
 function outOf(n) { // what a step gives to the next one
   if (n.type === 'prompt' || n.type === 'describe' || n.type === 'list') return n.data.text || '';
   if (n.type === 'ref') return n.data.media || (n.data.sid && subj(n.data.sid) ? firstImage(n.data.sid) : null);
@@ -62,13 +64,13 @@ function labelOf(n) { // how a picture is introduced to the image model
 const picsOf = (n) => { const l = ins(n, 'prompt').find((s) => s.type === 'list'); return (l ? Math.max(1, linesOf(l).length) : 1) * (Number(n.data.n) || 1); };
 
 // ---------- saving and undo ----------
-const cvSnap = () => JSON.stringify({ nodes: cvC().nodes, edges: cvC().edges });
+const cvSnap = () => JSON.stringify({ nodes: cvC().nodes, edges: cvC().edges, frames: cvC().frames || null });
 function cvMark(before) { const s = before || cvSnap(); if (CV.hist[CV.hist.length - 1] !== s) CV.hist.push(s); if (CV.hist.length > 60) CV.hist.shift(); CV.fut = []; }
-function cvRestore(s) { const o = JSON.parse(s), c = cvC(); c.nodes = o.nodes; c.edges = o.edges; CV.sel = new Set([...CV.sel].filter((id) => node(id))); CV.edge = null; cvMount(); cvSave(); }
+function cvRestore(s) { const o = JSON.parse(s), c = cvC(); c.nodes = o.nodes; c.edges = o.edges; if (o.frames) c.frames = o.frames; CV.sel = new Set([...CV.sel].filter((id) => node(id))); CV.edge = null; cvMount(); cvSave(); }
 function cvUndo() { if (!CV.hist.length) return toast('Nothing to undo.'); CV.fut.push(cvSnap()); cvRestore(CV.hist.pop()); }
 function cvRedo() { if (!CV.fut.length) return toast('Nothing to redo.'); CV.hist.push(cvSnap()); cvRestore(CV.fut.pop()); }
 const cvHeld = () => [...new Set(CV.hist.concat(CV.fut).join(' ').match(/m_[A-Za-z0-9]+/g) || [])].slice(0, 300); // pictures an undo could bring back are kept
-function cvSave(now) { clearTimeout(CV.saveT); const go = () => api('PATCH', '/api/project', { canvas: Object.assign({}, cvC(), { held: cvHeld() }) }).catch(showError); if (now) return go(); CV.saveT = setTimeout(go, 600); }
+function cvSave(now) { clearTimeout(CV.saveT); const ep = CV.ep, c = cvC(), go = () => { const body = Object.assign({}, c, { held: cvHeld() }); return api('PATCH', '/api/project', ep ? { canvases: { [ep]: body } } : { canvas: body }).catch(showError); }; if (now) return go(); CV.saveT = setTimeout(go, 600); }
 
 // ---------- building ----------
 function cvNew(type, x, y, data, title) { const n = { id: nid('n_'), type, x: Math.round(x), y: Math.round(y), title: title || '', data: Object.assign(type === 'note' ? { text: '', w: 240, h: 140 } : {}, data || {}) }; cvC().nodes.push(n); return n; }
@@ -81,7 +83,7 @@ function cvCenter() { // the middle of the view, moved along until it does not s
 }
 function cvTemplate(id) {
   const t = CV_TEMPLATES.find((x) => x.id === id); if (!t) return; cvMark(); const before = new Set(cvC().nodes.map((n) => n.id));
-  const c = cvC(), x0 = c.nodes.length ? Math.max(...c.nodes.map((n) => n.x)) + 420 : 0, y0 = c.nodes.length ? Math.min(...c.nodes.map((n) => n.y)) : 0;
+  const c = cvC(), v = c.view, cvr = $('#cv').getBoundingClientRect(), x0 = CV.ep ? cvRight() + 200 : c.nodes.length ? Math.max(...c.nodes.map((n) => n.x)) + 420 : 0, y0 = CV.ep ? Math.round((cvr.height / 2 - v.y) / v.z - 200) : c.nodes.length ? Math.min(...c.nodes.map((n) => n.y)) : 0;
   t.build(x0, y0); CV.sel = new Set(c.nodes.filter((n) => !before.has(n.id)).map((n) => n.id)); CV.panel = null; cvMount(); requestAnimationFrame(() => cvFit([...CV.sel])); cvSave();
   toast(`Added "${t.name}". Fill in its references and prompt, then run it.`);
 }
@@ -154,25 +156,38 @@ function tasksHtml() {
 function runAllCost() { const steps = cvOrder(); return { steps, pics: steps.filter((n) => n.type === 'image').reduce((k, n) => k + picsOf(n), 0), desc: steps.filter((n) => n.type === 'describe').length }; }
 function chromeHtml() {
   const r = runAllCost();
-  return `<nav class="cv-dock">${[['add', 'plus', 'Add a step (Tab)'], ['templates', 'tmpl', 'Templates'], ['find', 'search', 'Find a step'], ['media', 'people', 'Cast and pictures']].map(([k, i, t]) => `<button class="${CV.panel === k ? 'on' : ''}" data-cv="panel" data-k="${k}" title="${t}">${ci(i)}</button>`).join('')}<span class="grow"></span><button class="${CV.help ? 'on' : ''}" data-cv="help" title="Shortcuts">${ci('help')}</button></nav>
+  return `<nav class="cv-dock">${[['add', 'plus', 'Add a step (Tab)'], ['templates', 'tmpl', 'Templates'], ['find', 'search', 'Find a step'], ['media', 'people', 'Cast and pictures']].filter((x) => !CV.ep || x[0] !== 'media').map(([k, i, t]) => `<button class="${CV.panel === k ? 'on' : ''}" data-cv="panel" data-k="${k}" title="${t}">${ci(i)}</button>`).join('')}<span class="grow"></span><button class="${CV.help ? 'on' : ''}" data-cv="help" title="Shortcuts">${ci('help')}</button></nav>
     <aside class="cv-panel" id="cv-panel" ${CV.panel ? '' : 'hidden'}>${panelHtml()}</aside>
     <div class="cv-tr" id="cv-tr">${tasksHtml()}<button class="cv-chip pri" data-cv="runall" ${r.steps.length && !Object.keys(CV.running).length ? '' : 'disabled'} title="Runs every picture and describe step, in wiring order, after you confirm">${ci('play')} Run all${r.pics ? ' · ' + money(r.pics * IMG_COST) : ''}</button></div>
     <div class="cv-bar"><button class="${CV.tool === 'select' ? 'on' : ''}" data-cv="tool" data-t="select" title="Select (V)">${ci('cursor')}</button><button class="${CV.tool === 'hand' ? 'on' : ''}" data-cv="tool" data-t="hand" title="Pan (H)">${ci('hand')}</button><button data-add="note" title="Add a note">${ci('note')}</button><i></i>
       <button data-cv="undo" ${CV.hist.length ? '' : 'disabled'} title="Undo (Ctrl+Z)">${ci('undo')}</button><button data-cv="redo" ${CV.fut.length ? '' : 'disabled'} title="Redo (Ctrl+Shift+Z)">${ci('redo')}</button><i></i>
       <button data-cv="zout" title="Zoom out">−</button><button class="pct" data-cv="z100" id="cv-zoom" title="Back to 100%"></button><button data-cv="zin" title="Zoom in">+</button><button data-cv="fit" title="Fit (F)">${ci('fit')}</button><button data-cv="tidy" title="Tidy: line the steps up in columns by wiring order (the selected ones, or all)">${ci('tidy')}</button><button class="${CV.mini ? 'on' : ''}" data-cv="mini" title="Minimap">${ci('map')}</button></div>
+    ${CV.ep && typeof cvEpChrome === 'function' ? cvEpChrome() : ''}
     <canvas class="cv-minimap" id="cv-minimap" width="200" height="130" ${CV.mini ? '' : 'hidden'}></canvas>
     ${CV.help ? `<div class="cv-help"><b>Shortcuts</b><p><kbd>Tab</kbd> add a step · <kbd>F</kbd> fit · <kbd>T</kbd> tidy · <kbd>V</kbd> select · <kbd>H</kbd> pan</p><p><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo</p><p><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> / <kbd>D</kbd> copy, cut, paste, duplicate · <kbd>Delete</kbd> remove</p><p>Shift-click to select several; Shift-drag the background to box-select. Drag a step's header to move it.</p><p>Drag from a right-hand dot to a left-hand dot to wire two steps; drop a wire on empty space for steps that take it. Double-click a wire to remove it.</p><p>Scroll to pan, Ctrl+scroll or pinch to zoom.</p></div>` : ''}`;
 }
 function cvMount() {
-  const el = $('#cv'); if (!el) return; const c = cvC();
+  const el = $('#cv'); if (!el) return; const key = CV.ep ? 'ep' + CV.ep : 'ws';
+  if (CV.key !== key) { CV.key = key; CV.hist = []; CV.fut = []; CV.sel = new Set(); CV.edge = null; CV.panel = null; } // undo is per canvas
+  const c = cvC(), frames = CV.ep && typeof cvFramesHtml === 'function' ? cvFramesHtml() : '';
   el.classList.toggle('hand', CV.tool === 'hand');
-  el.innerHTML = `<div class="cv-world" id="cv-world"><svg class="cv-wires" id="cv-wires"></svg>${c.nodes.map(nodeHtml).join('')}</div><div class="cv-marquee" id="cv-marquee" hidden></div>${chromeHtml()}`;
-  cvView(); requestAnimationFrame(() => { cvWires(); cvMini(); });
-  if (!c.nodes.length) cvStarter();
+  el.innerHTML = `<div class="cv-world" id="cv-world">${frames}<svg class="cv-wires" id="cv-wires"></svg>${c.nodes.map(nodeHtml).join('')}</div><div class="cv-marquee" id="cv-marquee" hidden></div>${chromeHtml()}`;
+  cvView(); if (CV.ep) cvPlaceFrames(); requestAnimationFrame(() => { cvWires(); cvMini(); });
+  if (!c.nodes.length && !CV.ep) cvStarter();
 }
+function cvPlaceFrames() { // a board with no saved place goes under the one before it
+  const c = cvC(); let y = 0, moved = false;
+  $$('#cv-world .cv-frame').forEach((el) => { const id = el.dataset.frame; let xy = c.frames[id]; if (!xy) { xy = c.frames[id] = [0, y]; moved = true; el.style.left = xy[0] + 'px'; el.style.top = xy[1] + 'px'; } y = Math.max(y, xy[1] + el.offsetHeight + 80); });
+  if (moved) cvSave();
+}
+const frameBoxes = () => $$('#cv-world .cv-frame').map((el) => { const xy = cvC().frames[el.dataset.frame] || [0, 0]; return [xy[0], xy[1], el.offsetWidth, el.offsetHeight]; });
+function cvRight() { const b = cvC().nodes.map(boxOf).concat(frameBoxes()); return b.length ? Math.max(...b.map((x) => x[0] + x[2])) : 0; }
+function cvFocusFrame(id, smooth) { const el = $(`#cv-world .cv-frame[data-frame="${id}"]`), xy = cvC().frames[id]; if (!el || !xy) return; const cv = $('#cv').getBoundingClientRect(), v = cvC().view;
+  const z = Math.max(0.25, Math.min(1, (cv.width - 140) / el.offsetWidth, (cv.height - 120) / el.offsetHeight)); v.z = Math.round(z * 100) / 100; v.x = Math.round(70 + (cv.width - 70 - el.offsetWidth * v.z) / 2 - xy[0] * v.z); v.y = Math.round(Math.max(70, (cv.height - el.offsetHeight * v.z) / 2) - xy[1] * v.z);
+  const w = $('#cv-world'); if (smooth && w) { w.classList.add('glide'); setTimeout(() => w.classList.remove('glide'), 320); } cvView(); cvWires(); cvSave(); }
 function cvChrome() { // the dock, panels and bars, without touching the steps
   const el = $('#cv'); if (!el) return; const keep = $('#cv-find') && document.activeElement === $('#cv-find');
-  el.querySelectorAll('.cv-dock,.cv-panel,.cv-tr,.cv-bar,.cv-minimap,.cv-help').forEach((x) => x.remove()); el.insertAdjacentHTML('beforeend', chromeHtml()); cvView(); cvMini();
+  el.querySelectorAll('.cv-dock,.cv-panel,.cv-tr,.cv-bar,.cv-minimap,.cv-help,.cv-ep').forEach((x) => x.remove()); el.insertAdjacentHTML('beforeend', chromeHtml()); cvView(); cvMini();
   if (keep) { const f = $('#cv-find'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }
 function cvView() { const v = cvC().view, w = $('#cv-world'); if (!w) return; w.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; const cv = $('#cv'); if (cv) cv.style.backgroundPosition = `${v.x}px ${v.y}px`, cv.style.backgroundSize = `${22 * v.z}px ${22 * v.z}px`; const z = $('#cv-zoom'); if (z) z.textContent = Math.round(v.z * 100) + '%'; cvMini(); }
@@ -195,9 +210,9 @@ function cvStarter() { // a first chain so the canvas is not blank
 }
 function boxOf(n) { const el = $(`#cv-world .cv-n[data-n="${n.id}"]`); return [n.x, n.y, el ? el.offsetWidth : 280, el ? el.offsetHeight : 200]; }
 function cvFit(only) {
-  const c = cvC(), list = (only && only.length ? only.map(node).filter(Boolean) : c.nodes); if (!list.length) return; const cv = $('#cv').getBoundingClientRect();
+  const c = cvC(), boxes = (only && only.length ? only.map(node).filter(Boolean) : c.nodes).map(boxOf).concat(only && only.length ? [] : frameBoxes()); if (!boxes.length) return; const cv = $('#cv').getBoundingClientRect();
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  list.forEach((n) => { const [x, y, w, h] = boxOf(n); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); });
+  boxes.forEach(([x, y, w, h]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); });
   const z = Math.max(0.15, Math.min(1.1, Math.min((cv.width - 160) / (x1 - x0), (cv.height - 160) / (y1 - y0))));
   c.view = { x: Math.round(40 + (cv.width - 40 - (x1 - x0) * z) / 2 - x0 * z), y: Math.round((cv.height - (y1 - y0) * z) / 2 - y0 * z), z: Math.round(z * 100) / 100 }; cvView(); cvWires(); cvSave();
 }
@@ -207,10 +222,11 @@ function cvMini() {
   const m = $('#cv-minimap'); if (!m || !CV.mini) return; cancelAnimationFrame(CV.miniRaf);
   CV.miniRaf = requestAnimationFrame(() => {
     const g = m.getContext('2d'), c = cvC(), v = c.view, cv = $('#cv').getBoundingClientRect(), view = [-v.x / v.z, -v.y / v.z, cv.width / v.z, cv.height / v.z];
-    const boxes = c.nodes.map(boxOf), all = boxes.concat([view]); let x0 = Math.min(...all.map((b) => b[0])), y0 = Math.min(...all.map((b) => b[1])), x1 = Math.max(...all.map((b) => b[0] + b[2])), y1 = Math.max(...all.map((b) => b[1] + b[3]));
+    const boxes = c.nodes.map(boxOf), fb = frameBoxes(), all = boxes.concat(fb, [view]); let x0 = Math.min(...all.map((b) => b[0])), y0 = Math.min(...all.map((b) => b[1])), x1 = Math.max(...all.map((b) => b[0] + b[2])), y1 = Math.max(...all.map((b) => b[1] + b[3]));
     const pad = 40; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad; const s = Math.min(m.width / (x1 - x0), m.height / (y1 - y0)), ox = (m.width - (x1 - x0) * s) / 2, oy = (m.height - (y1 - y0) * s) / 2;
     CV.miniMap = { x0, y0, s, ox, oy };
     g.clearRect(0, 0, m.width, m.height);
+    fb.forEach((b) => { g.fillStyle = '#2b3550'; g.fillRect(ox + (b[0] - x0) * s, oy + (b[1] - y0) * s, Math.max(2, b[2] * s), Math.max(2, b[3] * s)); });
     c.nodes.forEach((n, i) => { const b = boxes[i]; g.fillStyle = CV.sel.has(n.id) ? '#b4c5ff' : n.type === 'image' ? '#5a6ea8' : '#4a4d57'; g.fillRect(ox + (b[0] - x0) * s, oy + (b[1] - y0) * s, Math.max(2, b[2] * s), Math.max(2, b[3] * s)); });
     g.strokeStyle = '#89ceff'; g.lineWidth = 1.5; g.strokeRect(ox + (view[0] - x0) * s, oy + (view[1] - y0) * s, view[2] * s, view[3] * s);
   });
@@ -321,7 +337,7 @@ async function cvAdopt(n) {
 // "Open on canvas": a shot's still recipe laid out as steps, to change and run again
 async function cvOpenPanel(sid, pid) {
   const r = await api('GET', `/api/scenes/${sid}/panels/${pid}/recipe`), c = cvC(); cvMark();
-  const x0 = c.nodes.length ? Math.max(...c.nodes.map((n) => n.x)) + 480 : 0, y0 = c.nodes.length ? Math.min(...c.nodes.map((n) => n.y)) : 0, before = new Set(c.nodes.map((n) => n.id));
+  const fr = CV.ep && c.frames && c.frames[sid], x0 = CV.ep ? cvRight() + 200 : c.nodes.length ? Math.max(...c.nodes.map((n) => n.x)) + 480 : 0, y0 = fr ? fr[1] : c.nodes.length ? Math.min(...c.nodes.map((n) => n.y)) : 0, before = new Set(c.nodes.map((n) => n.id));
   const refs = r.refs.map((x, i) => cvNew('ref', x0, y0 + i * 400, { sid: x.sid, use: x.use }));
   if (r.prev) refs.push(cvNew('ref', x0, y0 + refs.length * 400, { media: r.prev, use: 'The approved frame just before this one. Match its set, light, wardrobe and faces exactly; only the camera and the action change.' }, 'Previous frame'));
   const pr = cvNew('prompt', x0 + 320, y0, { text: r.prompt }), im = cvNew('image', x0 + 700, y0, {}), pn = cvNew('panel', x0 + 1080, y0, { sid, pid });
@@ -330,13 +346,17 @@ async function cvOpenPanel(sid, pid) {
 }
 
 // ---------- pointer ----------
-const onChrome = (t) => t.closest('.cv-dock,.cv-panel,.cv-tr,.cv-bar,.cv-minimap,.cv-menu,.cv-help');
+const onChrome = (t) => t.closest('.cv-dock,.cv-panel,.cv-tr,.cv-bar,.cv-minimap,.cv-menu,.cv-help,.cv-ep');
 const toWorld = (cx, cy) => { const r = $('#cv').getBoundingClientRect(), v = cvC().view; return [(cx - r.left - v.x) / v.z, (cy - r.top - v.y) / v.z]; };
 document.addEventListener('pointerdown', (e) => {
   const cv = e.target.closest('#cv'); if (!cv || e.button !== 0) return; const v = cvC().view;
   if (CV.menu && !e.target.closest('.cv-menu')) cvMenuClose();
   if (e.target.closest('.cv-minimap')) { const m = CV.miniMap, r = e.target.getBoundingClientRect(), cvr = cv.getBoundingClientRect(); if (!m) return; const wx = m.x0 + (e.clientX - r.left - m.ox) / m.s, wy = m.y0 + (e.clientY - r.top - m.oy) / m.s; v.x = Math.round(cvr.width / 2 - wx * v.z); v.y = Math.round(cvr.height / 2 - wy * v.z); cvView(); cvWires(); cvSave(); return; }
   if (onChrome(e.target)) return;
+  const fout = e.target.closest('.fr-out'); if (fout) { CV.wire = { shot: { sid: fout.dataset.sid, pid: fout.dataset.pid }, kind: 'image', from: portXY(fout), to: null }; e.preventDefault(); return; }
+  const fr = e.target.closest('.cv-frame'); if (fr && CV.tool !== 'hand') { // a board: its controls work as on the board; its header moves it
+    if (e.target.closest('.bx-h') && !e.target.closest('button,a,input,textarea,select')) { const xy = cvC().frames[fr.dataset.frame] || [0, 0]; CV.drag = { kind: 'frame', id: fr.dataset.frame, el: fr, sx: e.clientX, sy: e.clientY, x: xy[0], y: xy[1], before: cvSnap(), moved: false }; e.preventDefault(); }
+    return; }
   const out = e.target.closest('.pt.out'); if (out) { const n = node(out.closest('.cv-n').dataset.n); CV.wire = { a: n.id, kind: NT[n.type].out, from: portXY(out), to: null }; e.preventDefault(); return; }
   const control = e.target.closest('button,a,input,textarea,select,.cv-hist');
   if (CV.tool === 'hand' && !control) { CV.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, x: v.x, y: v.y }; cv.classList.add('panning'); e.preventDefault(); return; }
@@ -358,6 +378,7 @@ document.addEventListener('pointermove', (e) => {
   if (CV.wire) { CV.wire.to = toWorld(e.clientX, e.clientY); cvWires(); return; }
   const d = CV.drag; if (!d) return;
   if (d.kind === 'pan') { v.x = d.x + e.clientX - d.sx; v.y = d.y + e.clientY - d.sy; cvView(); }
+  else if (d.kind === 'frame') { const dx = (e.clientX - d.sx) / v.z, dy = (e.clientY - d.sy) / v.z; if (Math.abs(dx) + Math.abs(dy) > 1) d.moved = true; const xy = [Math.round(d.x + dx), Math.round(d.y + dy)]; cvC().frames[d.id] = xy; d.el.style.left = xy[0] + 'px'; d.el.style.top = xy[1] + 'px'; cvMini(); }
   else if (d.kind === 'move') { const dx = (e.clientX - d.sx) / v.z, dy = (e.clientY - d.sy) / v.z; if (Math.abs(dx) + Math.abs(dy) > 1) d.moved = true; for (const [k, [x, y]] of Object.entries(d.start)) { const n = node(k), el = $(`#cv-world .cv-n[data-n="${k}"]`); if (!n || !el) continue; n.x = Math.round(x + dx); n.y = Math.round(y + dy); el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; } cvWires(); }
   else if (d.kind === 'box') { const r = $('#cv').getBoundingClientRect(), m = $('#cv-marquee'), x = Math.min(d.sx, e.clientX), y = Math.min(d.sy, e.clientY); m.hidden = false; Object.assign(m.style, { left: x - r.left + 'px', top: y - r.top + 'px', width: Math.abs(e.clientX - d.sx) + 'px', height: Math.abs(e.clientY - d.sy) + 'px' });
     const [ax, ay] = toWorld(Math.min(d.sx, e.clientX), Math.min(d.sy, e.clientY)), [bx, by] = toWorld(Math.max(d.sx, e.clientX), Math.max(d.sy, e.clientY));
@@ -365,19 +386,22 @@ document.addEventListener('pointermove', (e) => {
 });
 document.addEventListener('pointerup', (e) => {
   if (CV.wire) {
-    const w = CV.wire; CV.wire = null; const at = document.elementFromPoint(e.clientX, e.clientY); let inp = at && at.closest('.pt.in');
+    const w = CV.wire; CV.wire = null; const at = document.elementFromPoint(e.clientX, e.clientY);
+    if (w.shot) { cvFromShot(w.shot, at, e.clientX, e.clientY); cvWires(); return; }
+    const shotEl = at && at.closest('.cv-frame [data-pid]'); if (shotEl) { const media = outOf(node(w.a)), sid = shotEl.closest('[data-board]').dataset.board; cvWires(); if (w.kind !== 'image') return toast('A shot takes a picture: wire a Reference, a Nano Banana step or another shot into it.'); if (!media) return toast('That step has no picture yet. Run it first.'); if (typeof cvToShot === 'function') cvToShot(sid, shotEl.dataset.pid, media); return; }
+    let inp = at && at.closest('.pt.in');
     if (!inp && at && at.closest('#cv .cv-n')) { const t = node(at.closest('.cv-n').dataset.n), sp = t && NT[t.type].ins.find((x) => x[1] === w.kind); if (sp) inp = at.closest('.cv-n').querySelector(`.pt.in[data-port="${sp[0]}"]`); } // dropped on the step itself: its first input that takes this kind
     if (inp) { const b = node(inp.closest('.cv-n').dataset.n), port = inp.dataset.port, spec = NT[b.type].ins.find((x) => x[0] === port);
       if (b.id !== w.a && spec && spec[1] === w.kind) { cvMark(); cvLink(node(w.a), b, port); cvRedraw(b); cvSave(); cvChrome(); }
       else if (spec) toast(spec[1] === 'text' ? 'That input takes text: wire a Prompt, a Prompt list or a Describe step into it.' : 'That input takes a picture: wire a Reference, a Nano Banana step or a shot into it.'); }
-    else if (at && at.closest('#cv') && !at.closest('.cv-n') && !onChrome(at)) cvMenu(e.clientX, e.clientY, { wire: { a: w.a, kind: w.kind } }); // dropped on empty space: steps that take it
+    else if (at && at.closest('#cv') && !at.closest('.cv-n,.cv-frame') && !onChrome(at)) cvMenu(e.clientX, e.clientY, { wire: { a: w.a, kind: w.kind } }); // dropped on empty space: steps that take it
     cvWires(); return;
   }
   if (CV.drag) { const d = CV.drag; CV.drag = null; const cv = $('#cv'); if (cv) cv.classList.remove('panning'); const m = $('#cv-marquee'); if (m) m.hidden = true;
-    if (d.kind === 'move' && d.moved) { cvMark(d.before); cvSave(); cvChrome(); } else if (d.kind === 'pan') cvSave(); }
+    if ((d.kind === 'move' || d.kind === 'frame') && d.moved) { cvMark(d.before); cvSave(); cvChrome(); } else if (d.kind === 'pan') cvSave(); }
 });
 document.addEventListener('wheel', (e) => {
-  const cv = e.target.closest && e.target.closest('#cv'); if (!cv || e.target.closest('textarea,select,.cv-hist,.cv-panel,.cv-menu,.cv-tasks')) return; e.preventDefault();
+  const cv = e.target.closest && e.target.closest('#cv'); if (!cv || e.target.closest('textarea,select,.cv-hist,.cv-panel,.cv-menu,.cv-tasks,.lb-script')) return; e.preventDefault();
   const v = cvC().view, r = cv.getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) cvZoom(Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
   else { v.x -= e.deltaX; v.y -= e.deltaY; cvView(); cvSave(); }
@@ -386,7 +410,7 @@ document.addEventListener('dblclick', (e) => {
   const cv = e.target.closest('#cv'); if (!cv || onChrome(e.target)) return;
   const hit = e.target.closest('path.hit'); if (hit) { cvMark(); cvC().edges = cvC().edges.filter((x) => x.id !== hit.dataset.e); CV.edge = null; cvMount(); cvSave(); return; }
   const title = e.target.closest('.cv-h b'); if (title) return cvRename(node(title.closest('.cv-n').dataset.n));
-  if (e.target.closest('.cv-n')) return; cvMenu(e.clientX, e.clientY);
+  if (e.target.closest('.cv-n,.cv-frame')) return; cvMenu(e.clientX, e.clientY);
 });
 
 // ---------- keys ----------
@@ -468,16 +492,25 @@ document.addEventListener('mouseup', (e) => { const ta = e.target.closest && e.t
 document.addEventListener('dragstart', (e) => { const t = e.target.closest && e.target.closest('#cv [data-dsid],#cv [data-dmid]'); if (!t) return; CV.dnd = t.dataset.dsid ? { sid: t.dataset.dsid } : { media: t.dataset.dmid }; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'canvas'); });
 document.addEventListener('dragend', () => { CV.dnd = null; });
 document.addEventListener('dragover', (e) => { if (e.target.closest && e.target.closest('#cv') && !onChrome(e.target) && (CV.dnd || [...(e.dataTransfer.types || [])].includes('Files'))) e.preventDefault(); });
-document.addEventListener('drop', async (e) => {
-  const cv = e.target.closest && e.target.closest('#cv'); if (!cv || onChrome(e.target)) return; const d = CV.dnd, files = [...(e.dataTransfer.files || [])].filter((f) => /^image\//.test(f.type)); if (!d && !files.length) return; e.preventDefault(); CV.dnd = null;
-  const [x, y] = toWorld(e.clientX, e.clientY), onto = e.target.closest('.cv-n'), target = onto && node(onto.dataset.n);
+async function cvDropAt(items, cx, cy, target) { // references for cast or pictures dropped on the canvas, wired into the step they land on
+  const [x, y] = toWorld(cx, cy), made = [];
   const place = (data, title, i) => { const u = data.sid && subj(data.sid); if (u && !data.use) data.use = u.kind === 'person' ? 'Keep the face, hairstyle and body proportions only.' : u.kind === 'place' ? 'Keep the layout, furniture and look of this place.' : 'Keep its shape, color and markings.';
     if (target && target.type === 'ref') { Object.assign(target.data, data); if (data.sid) delete target.data.media; else delete target.data.sid; return target; }
     const n = cvNew('ref', target ? target.x - 340 : x - 130, (target ? target.y : y - 60) + i * 40, data, title); if (target && NT[target.type].ins.some((p) => p[1] === 'image')) cvLink(n, target, NT[target.type].ins.find((p) => p[1] === 'image')[0]); return n; };
-  try {
-    cvMark(); const made = [];
-    if (d) made.push(place(d.sid ? { sid: d.sid } : { media: d.media }, d.media ? short(med(d.media).name || '', 60) : '', 0));
-    for (let i = 0; i < files.length; i++) { const r = await uploadFile(files[i]); S.project.media[r.id] = r.media; made.push(place({ media: r.id }, files[i].name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60), i)); }
-    CV.sel = new Set(made.map((n) => n.id)); cvMount(); cvSave(true);
-  } catch (err) { showError(err); }
+  cvMark();
+  for (let i = 0; i < items.length; i++) { const it = items[i]; if (it.file) { const r = await uploadFile(it.file); S.project.media[r.id] = r.media; made.push(place({ media: r.id }, it.file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60), i)); } else made.push(place(it.sid ? { sid: it.sid } : { media: it.media }, it.media ? short((med(it.media) || {}).name || '', 60) : '', i)); }
+  CV.sel = new Set(made.map((n) => n.id)); cvMount(); cvSave(true);
+}
+document.addEventListener('drop', async (e) => {
+  const cv = e.target.closest && e.target.closest('#cv'); if (!cv || onChrome(e.target) || e.target.closest('.cv-frame')) return; const d = CV.dnd, files = [...(e.dataTransfer.files || [])].filter((f) => /^image\//.test(f.type)); if (!d && !files.length) return; e.preventDefault(); CV.dnd = null;
+  const onto = e.target.closest('.cv-n'), target = onto && node(onto.dataset.n);
+  try { await cvDropAt(d ? [d] : files.map((f) => ({ file: f })), e.clientX, e.clientY, target); } catch (err) { showError(err); }
 });
+function cvFromShot(shot, at, cx, cy) { // a board shot's still, out onto the canvas as a Storyboard shot step
+  const p = panelOf(shot.sid, shot.pid); if (!p || !p.still) return toast('That shot has no still yet.');
+  const onto = at && at.closest('#cv .cv-n'), target = onto && node(onto.dataset.n), port = target && NT[target.type].ins.find((x) => x[1] === 'image');
+  if (at && (!at.closest('#cv') || onChrome(at) || at.closest('.cv-frame'))) return;
+  cvMark(); const [x, y] = toWorld(cx, cy), n = cvNew('panel', target ? target.x - 360 : x - 20, target ? target.y : y - 40, { sid: shot.sid, pid: shot.pid });
+  if (port) cvLink(n, target, port[0]); CV.sel = new Set([n.id]); cvMount(); cvSave();
+  if (!port) cvMenu(cx + 30, cy, { wire: { a: n.id, kind: 'image' } });
+}
