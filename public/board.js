@@ -61,7 +61,7 @@ function topHtml() {
 }
 function renderBoard() {
   const root = $('#board'); if (root.hidden) return; root.classList.toggle('grid', BD.mode === 'grid');
-  if (BD.mode === 'canvas') { root.innerHTML = `<div class="bd-top">${topHtml()}</div><div class="bd-main"><div class="cv" id="cv"></div></div>`; cvMount(); return; }
+  if (BD.mode === 'canvas') { CV.ep = null; root.innerHTML = `<div class="bd-top">${topHtml()}</div><div class="bd-main"><div class="cv" id="cv"></div></div>`; cvMount(); return; }
   const body = $('#bd-body'), keep = body ? { top: body.scrollTop, left: Object.fromEntries($$('.bd-strip', body).map((x) => [x.closest('.bd-row').dataset.key, x.scrollLeft])) } : null;
   root.innerHTML = `<div class="bd-top">${topHtml()}</div><div class="bd-main"><div class="bd-body" id="bd-body">${bdRows().map(rowHtml).join('') || '<p class="hint" style="padding:20px">No scenes in this episode.</p>'}</div><aside class="bd-drawer" id="bd-drawer" ${BD.open ? '' : 'hidden'}>${drawerHtml()}</aside></div>`;
   if (keep) { const b2 = $('#bd-body'); b2.scrollTop = keep.top; $$('.bd-strip', b2).forEach((x) => { const v = keep.left[x.closest('.bd-row').dataset.key]; if (v) x.scrollLeft = v; }); }

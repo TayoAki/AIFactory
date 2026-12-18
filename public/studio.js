@@ -39,8 +39,9 @@ function epStats(n) {
 function sxRoute() {
   const h = location.hash || '#/';
   $('#anim') && !$('#anim').hidden && anClose && anClose();
-  if (h === '#/classic') { sxEl().hidden = true; document.body.classList.remove('sx-on'); SX.view = null; plStop(); return; }
-  sxEl().hidden = false; document.body.classList.add('sx-on');
+  if (h === '#/classic') { sxEl().hidden = true; sxEl().innerHTML = ''; SX.mounted = null; CV.ep = null; document.body.classList.remove('sx-on'); SX.view = null; plStop(); return; }
+  if (!$('#board').hidden && typeof closeBoard === 'function') closeBoard(); $('#board').innerHTML = '';
+  sxEl().hidden = false; document.body.classList.add('sx-on'); if (!h.startsWith('#/ep/')) { SX.mounted = null; CV.ep = null; }
   if (h.startsWith('#/ep/')) { SX.view = 'ep'; SX.ep = Number(h.slice(5)) || 1; renderStudio(true); }
   else if (h.startsWith('#/show')) { SX.view = 'show'; SX.tab = h.split('/')[2] || SX.showTab || 'episodes'; SX.showTab = SX.tab; renderShow(); }
   else { SX.view = 'home'; renderHome(); }
@@ -230,31 +231,41 @@ function pickBoard(id) { SX.cur[SX.ep] = id; store.set('sxBoard', JSON.stringify
 function shotHtml(s, p, i) {
   const url = upl(p.still), busy = BD.busy[p.id], dl = (p.dialogue || []).filter((d) => !isVO(d)), vo = (p.dialogue || []).filter(isVO);
   const sec = (k, label, val, ph, rows) => `<details class="sf" ${val || k === 'action' ? 'open' : ''}><summary>${label}${val ? '' : ' <span class="dim">· empty</span>'}</summary><textarea data-pf="${k}" rows="${rows}" placeholder="${ph}">${esc(val)}</textarea></details>`;
-  return `<div class="sh ${p.approved ? 'ok' : p.still ? 'look' : 'none'}" data-pid="${p.id}"><div class="sh-h"><span>Shot ${i + 1} <span class="mono cyan">${p.seconds}s</span></span><span class="mono dim" title="${esc(p.size || '')}">${esc(SIZE_ABBR[p.size] || '')}</span></div>
+  return `<div class="sh ${p.approved ? 'ok' : p.still ? 'look' : 'none'}" data-pid="${p.id}"><div class="sh-h"><i class="fr-in" title="Wire a picture step here to make it this shot's still"></i><span>Shot ${i + 1} <span class="mono cyan">${p.seconds}s</span></span><span class="mono dim" title="${esc(p.size || '')}">${esc(SIZE_ABBR[p.size] || '')}</span>${p.still ? `<i class="fr-out" data-sid="${s.id}" data-pid="${p.id}" title="Drag out to use this still on the canvas"></i>` : ''}</div>
     <div class="sh-b"><div class="pic" draggable="true" data-drop="shot" data-sid="${s.id}" data-pid="${p.id}" data-sx="edit" title="Click for all of this shot's settings; drop a picture or a script line here">${url ? `<img src="${url}" alt="">` : `<span class="ph">${ic('img')}<small>Drop a still, or draw one</small></span>`}<span class="tc mono">0–${p.seconds}s</span>${busy ? '<span class="spin">Drawing…</span>' : ''}</div>
     <div class="sh-f">${sec('action', "What's happening", p.action || '', 'What the camera sees', 3)}${sec('dlg', 'Dialogue', dlgText(dl), 'WHO (delivery): the line, one per row', 2)}${sec('vo', 'VO', dlgText(vo), 'WHO: the voice-over line', 2)}</div></div>
     <div class="sh-a">${p.approved ? `<span class="okk">${ic('check')} Approved</span>` : p.still ? '<span class="dim">Not approved</span>' : '<span class="dim">No still</span>'}<span class="grow"></span>
       <button class="sx-mini" data-sx="draw" ${busy || !S.config.stills ? 'disabled' : ''} title="Draw this shot from the board's set and characters and the shot before it">${p.still ? 'Redraw' : 'Draw'} · $0.04</button>${p.still ? `<button class="sx-mini ${p.approved ? 'on' : 'pri'}" data-sx="approve">${p.approved ? 'Unapprove' : 'Approve'}</button>` : ''}</div></div>`;
 }
-function boardHtml(s, k) {
+function boardHtml(s, k) { // one board, drawn as a frame on the episode canvas: references → shots → MAGI-2 clip
   const ps = s.panels || [], r = R(s), [st, stl] = boardStatus(s), secs = SH.panelSeconds(s), subs = S.project.subjects;
   const setImg = s.setMedia || (s.setSid && SH.firstImage(S.project, s.setSid)), setName = s.setSid && subs[s.setSid] ? subs[s.setSid].name : s.setMedia ? 'A picture' : '';
   const slots = ps.slice(0, 6).map((p, i) => shotHtml(s, p, i)).concat(Array.from({ length: Math.max(0, 6 - ps.length) }, (_, i) => `<div class="sh empty" data-drop="empty" data-sid="${s.id}" data-sx="addshot" title="Click to add a shot, or drop a picture or a script line here"><div class="sh-h"><span>Shot ${ps.length + i + 1}</span><span class="dim">Optional</span></div><span class="in">${ic('img')}<b>Drop a still or a script line</b><small>or click to add a shot</small></span></div>`));
   const chars = [0, 1, 2].map((i) => { const c = (s.chars || [])[i], u = c && subs[c.sid], img = u && SH.firstImage(S.project, c.sid);
     return u ? `<div class="cs" data-drop="char" data-sid="${s.id}" data-ci="${i}"><span class="pic">${img ? `<img src="${upl(img)}" alt="">` : `<span class="ph">${ic('person')}</span>`}</span><span class="who"><b>${esc(u.name)}</b><input type="text" data-bf="outfit" data-ci="${i}" value="${esc(c.outfit || '')}" placeholder="Outfit on this board"></span><button class="x" data-sx="rmchar" data-ci="${i}" title="Empty this slot">×</button></div>`
       : `<div class="cs empty" data-drop="char" data-sid="${s.id}" data-ci="${i}">${ic('person')}<span>Character ${i + 1}<small>drop a look from the cast</small></span></div>`; }).join('');
-  const takes = s.takes.slice().reverse().slice(0, 6).map((t) => { const n = s.takes.indexOf(t) + 1, busy = ACTIVE.includes(t.status);
-    return `<span class="tk ${s.chosen === t.id ? 'on' : ''}" data-take="${t.id}"><button class="sx-mini" data-sx="choose" ${t.video ? '' : 'disabled'} title="${t.video ? 'Use this take in the episode' : esc(t.error || t.status)}">Take ${n}${s.chosen === t.id ? ' ✓' : ''}${busy ? ' · …' : t.status === 'failed' ? ' · failed' : ''}</button>${reviewBadge(t).replace('data-act="reviewshow"', 'data-sx="reviewshow"').replace('data-act="review"', 'data-sx="review"')}</span>`; }).join('');
-  const warn = r.errors[0] || r.warnings[0], more = r.errors.concat(r.warnings);
-  return `<section class="bx" data-board="${s.id}"><div class="bx-h"><span class="bx-n">Board ${k + 1} ·</span><input class="bx-name" data-bf="name" value="${esc(s.name || '')}" placeholder="Name this board"><span class="mono dim">${secs}s · ${ps.length}/6 shots</span><span class="sx-pill ${st}">${stl}</span><span class="grow"></span>
-      ${warn ? `<span class="sx-pill warn" title="${esc(more.join('\n'))}">${ic('warn')} ${esc(short(warn, 70))}${more.length > 1 ? ` (+${more.length - 1})` : ''}</span>` : ''}
+  const takes = s.takes.slice().reverse().slice(0, 4).map((t) => { const n = s.takes.indexOf(t) + 1, busy = ACTIVE.includes(t.status), on = s.chosen === t.id;
+    return `<div class="tk ${on ? 'on' : ''}" data-take="${t.id}"><span class="tv" data-sx="play" title="Play this board in the player">${t.video ? `<video src="/files/videos/${esc(t.video)}#t=0.5" preload="metadata" muted playsinline></video>` : `<span class="ph">${busy ? 'Making…' : t.status === 'failed' ? 'Failed' : esc(t.status)}</span>`}</span>
+      <span class="tm"><b>Take ${n}</b>${reviewBadge(t).replace('data-act="reviewshow"', 'data-sx="reviewshow"').replace('data-act="review"', 'data-sx="review"')}<button class="sx-mini ${on ? 'on' : ''}" data-sx="choose" ${t.video ? '' : 'disabled'} title="${t.video ? 'Use this take in the episode' : esc(t.error || t.status)}">${on ? 'In the episode ✓' : 'Use this take'}</button></span></div>`; }).join('');
+  const warn = r.errors[0] || r.warnings[0], more = r.errors.concat(r.warnings), ok = !r.errors.length, pics = s.sendMode === 'first' ? 1 : SH.boardItems(s, S.project).length;
+  return `<section class="bx" data-board="${s.id}"><div class="bx-h" title="Drag here to move this board"><span class="bx-n">Board ${k + 1} ·</span><input class="bx-name" data-bf="name" value="${esc(s.name || '')}" placeholder="Name this board"><span class="mono dim">${secs}s · ${ps.length}/6 shots</span><span class="sx-pill ${st}">${stl}</span><span class="grow"></span>
+      ${warn ? `<span class="sx-pill warn" title="${esc(more.join('\n'))}">${ic('warn')} ${esc(short(warn, 60))}${more.length > 1 ? ` (+${more.length - 1})` : ''}</span>` : ''}
       <button class="sx-icon sm" data-sx="up" title="Move this board earlier">${ic('up')}</button><button class="sx-icon sm" data-sx="down" title="Move this board later">${ic('down')}</button><button class="sx-icon sm" data-sx="play" title="Play this board below">${ic('play')}</button><button class="sx-icon sm ${SX.sure === s.id ? 'danger' : ''}" data-sx="delboard" title="${SX.sure === s.id ? 'Click again to delete this board' : 'Delete this board'}">${ic('trash')}</button></div>
-    <div class="bx-slots">${slots.join('')}</div>
-    <div class="bx-refs"><div class="lbl">References <span class="mono dim">3 cast · 1 set</span></div>${chars}<div class="cs set ${setImg || setName ? '' : 'empty'}" data-drop="set" data-sid="${s.id}">${setImg || setName ? `<span class="pic">${setImg ? `<img src="${upl(setImg)}" alt="">` : `<span class="ph">${ic('img')}</span>`}</span><span class="who"><b>Set</b><small>${esc(setName)}</small></span><button class="x" data-sx="rmset" title="Empty this slot">×</button>` : `${ic('img')}<span>Set<small>drop a place or a picture</small></span>`}</div>
-      <div class="bp"><input type="text" data-bf="bset" value="${esc(s.bset || '')}" placeholder="Set: the room, its fixed furniture and props, where the camera stays"><input type="text" data-bf="blight" value="${esc(s.blight || '')}" placeholder="Time and light"><input type="text" data-bf="bsound" value="${esc(s.bsound || '')}" placeholder="Sound: ambient, no music"></div></div>
-    <div class="bx-foot"><select data-bf="sendMode" title="How the board is sent to the video model"><option value="refs" ${s.sendMode !== 'first' ? 'selected' : ''}>Send all its pictures (set, cast, shots)</option><option value="first" ${s.sendMode === 'first' ? 'selected' : ''}>Start on shot 1's still, no other pictures</option></select>
-      <span class="vo ${s.vo ? 'on' : ''}" data-drop="vo" data-sid="${s.id}" title="Drop a voice-over recording here. It plays over this board in the player and the export; it is not sent to the video model.">${s.vo ? `♪ ${esc(short(med(s.vo).name, 24))} <button class="x" data-sx="rmvo">×</button>` : '♪ Drop voice-over audio'}</span>
-      <span class="grow"></span>${takes}<button class="sx-btn primary small" data-sx="gen" ${r.errors.length ? `disabled title="${esc(r.errors[0])}"` : ''}>Generate · ${money(costOf(s))}</button></div></section>`;
+    <div class="bx-grid">
+      <div class="bx-refs"><div class="lbl">References <span class="mono dim">3 cast · 1 set</span></div>
+        <div class="cs set ${setImg || setName ? '' : 'empty'}" data-drop="set" data-sid="${s.id}">${setImg || setName ? `<span class="pic">${setImg ? `<img src="${upl(setImg)}" alt="">` : `<span class="ph">${ic('img')}</span>`}</span><span class="who"><b>Set</b><small>${esc(setName)}</small></span><button class="x" data-sx="rmset" title="Empty this slot">×</button>` : `${ic('img')}<span>Set<small>drop a place or a picture</small></span>`}</div>
+        ${chars}
+        <div class="bp"><input type="text" data-bf="bset" value="${esc(s.bset || '')}" placeholder="Set: the room, its fixed furniture, where the camera stays"><input type="text" data-bf="blight" value="${esc(s.blight || '')}" placeholder="Time and light"><input type="text" data-bf="bsound" value="${esc(s.bsound || '')}" placeholder="Sound: ambient, no music"></div>
+        <span class="vo ${s.vo ? 'on' : ''}" data-drop="vo" data-sid="${s.id}" title="Drop a voice-over recording here. It plays over this board in the player and the export; it is not sent to the video model.">${s.vo ? `♪ ${esc(short(med(s.vo).name, 24))} <button class="x" data-sx="rmvo">×</button>` : '♪ Drop voice-over audio'}</span></div>
+      <div class="bx-link"><i></i></div>
+      <div class="bx-slots">${slots.join('')}</div>
+      <div class="bx-link"><i></i></div>
+      <div class="bx-clip"><div class="ch">${ic('film')}<b>MAGI-2 clip</b><span class="grow"></span><span class="mono">${secs}s</span></div>
+        <div class="gate ${ok ? 'ok' : ''}">${ok ? `${ic('check')} Storyboard approved` : `${ic('warn')} ${esc(r.errors[0])}`}</div>
+        <label class="mini">Sends<select data-bf="sendMode" title="How the board is sent to the video model"><option value="refs" ${s.sendMode !== 'first' ? 'selected' : ''}>All its pictures (${s.sendMode === 'first' ? 'set, cast, shots' : plural(pics, 'picture')})</option><option value="first" ${s.sendMode === 'first' ? 'selected' : ''}>Shot 1's still as the first frame</option></select></label>
+        <button class="sx-btn primary" data-sx="gen" ${ok ? '' : `disabled title="${esc(r.errors[0])}"`}>Generate · ${money(costOf(s))}</button>
+        <div class="tks">${takes || '<p class="mini">No takes yet. A clip is made only from an approved storyboard.</p>'}</div></div>
+    </div></section>`;
 }
 function libHtml() {
   const p = S.project, n = SX.ep, e = epInfo(n), tab = SX.libTab || 'images';
@@ -278,7 +289,7 @@ function libHtml() {
       <h4>Recordings</h4>${audio.map((id) => `<div class="lb-audio" draggable="true" data-audio="${id}">♪ ${esc(med(id).name)}${med(id).duration ? ' · ' + med(id).duration + ' s' : ''}<button class="x" data-sx="rmlib" data-mid="${id}">×</button></div>`).join('') || '<p class="mini">None yet.</p>'}
       <button class="sx-mini" data-sx="audioup">Upload a recording (WAV or MP3)</button>`;
   }
-  return `<div class="rail-h"><span class="cap">Library</span><button class="sx-link cyan" data-sx="canvas">Canvas ${ic('ext')}</button></div>
+  return `<div class="rail-h"><span class="cap">Library</span></div>
     <div class="lb-gen"><b>Generate with Nano Banana</b><textarea id="lb-prompt" rows="3" placeholder="e.g. Close-up of folded yellow paper beside a pistol in a drawer, 90s film"></textarea><label class="mini"><input type="checkbox" id="lb-board" ${SX.focus ? 'checked' : ''}> Use this board's set and cast</label>
       <div class="row nw"><button class="sx-mini" data-sx="libup" title="Upload pictures to the library">${ic('upload')} Upload</button><span class="grow"></span><button class="sx-mini pri" data-sx="libgen" ${S.config.stills && !SX.busy.lib ? '' : 'disabled'}>${ic('spark')} ${SX.busy.lib ? 'Making…' : 'Generate · $0.04'}</button></div></div>
     <nav class="sx-seg lb-tabs">${[['images', 'Images'], ['script', 'Script'], ['vo', 'Voice-over']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-libtab="${k}">${l}</button>`).join('')}</nav><div class="lb-body">${body}</div>`;
@@ -300,32 +311,36 @@ function castHtml() {
   return `<div class="rail-h"><span class="cap">Cast (show-wide)</span><span class="mono dim">${plural(n, 'look')}</span></div>${people.flatMap(([, ids]) => ids).map(item).join('') || '<p class="mini">No characters yet.</p>'}
     <div class="rail-h"><span class="cap">Sets and props</span></div>${things.map(item).join('') || '<p class="mini">None yet.</p>'}<button class="sx-mini" data-go="#/show/cast">Manage the cast</button>`;
 }
-function centerHtml() {
-  const n = SX.ep, e = epInfo(n), bs = epBoards(n), cur = curBoard(n), old = bs.filter((s) => !s.board);
-  return `${bs.length ? `<div class="bx-tabs"><span class="lbl">Boards</span>${bs.map((s, i) => `<button class="${boardStatus(s)[0]} ${cur === s ? 'on' : ''}" data-jump="${s.id}" title="${esc(s.name || '')} · ${boardStatus(s)[1]}"><i></i>${i + 1}${cur === s && s.name ? ' · ' + esc(short(s.name, 22)) : ''}</button>`).join('')}<button class="add" data-sx="addboard" title="Add a board">${ic('plus')}</button><span class="grow"></span><span class="mono dim">1 board = 1 clip up to 30s · 10 pictures max</span></div>` : ''}
-      ${old.length ? `<div class="bx-old">${ic('warn')} ${plural(old.length, 'scene')} here ${old.length === 1 ? 'was' : 'were'} made before boards. <button class="sx-btn small" data-sx="boardify">Turn ${old.length === 1 ? 'it' : 'them'} into boards</button><span class="mini">Fills the set, characters and outfits from each scene's sequence. No AI, nothing generated.</span></div>` : ''}
-      ${((SX.lost || {})[n] || []).length ? `<div class="bx-lost"><b>Not in any board yet.</b> These lines from the script were not found in the drafted shots. Drag them in from the Script tab, or add them to a shot. <button class="linkbtn" data-sx="lostok">Dismiss</button><ul>${SX.lost[n].map((y) => `<li>“${esc(y)}”</li>`).join('')}</ul></div>` : ''}
-      ${!bs.length ? `<div class="bx-empty"><h3>No boards yet</h3>${e.script ? `<p>This episode has a script. Draft its boards: each becomes one clip of up to 30 seconds, with its shots, set, characters and outfits filled in. Nothing is generated.</p><button class="sx-btn primary" data-sx="draft" ${SX.drafting ? 'disabled' : ''}>${SX.drafting ? 'Drafting boards… about a minute' : 'Draft boards from script'}</button>` : '<p>Add the script from the Script tab on the left, or start a board by hand.</p>'}<button class="sx-btn" data-sx="addboard">${ic('plus')} Start a board by hand</button></div>` : ''}
-      ${cur ? boardHtml(cur, bs.indexOf(cur)) : ''}`;
+function cvFramesHtml() { return epBoards(SX.ep).map((s, k) => { const xy = (cvC().frames || {})[s.id]; return `<div class="cv-frame ${SX.shown === s.id ? 'cur' : ''}" data-frame="${s.id}" style="left:${xy ? xy[0] : 0}px;top:${xy ? xy[1] : k * 1100}px">${boardHtml(s, k)}</div>`; }).join(''); }
+function cvEpChrome() { // the board strip and the episode's notes, floating over the canvas
+  const n = SX.ep, e = epInfo(n), bs = epBoards(n), old = bs.filter((s) => !s.board), lost = (SX.lost || {})[n] || [];
+  return `<div class="cv-ep">${bs.length ? `<div class="bx-tabs"><span class="lbl">Boards</span>${bs.map((s, i) => `<button class="${boardStatus(s)[0]} ${SX.shown === s.id ? 'on' : ''}" data-jump="${s.id}" title="${esc(s.name || '')} · ${boardStatus(s)[1]}"><i></i>${i + 1}</button>`).join('')}<button class="add" data-sx="addboard" title="Add a board">${ic('plus')}</button></div>` : ''}
+    ${old.length ? `<div class="bx-old">${ic('warn')} ${plural(old.length, 'scene')} here ${old.length === 1 ? 'was' : 'were'} made before boards. <button class="sx-btn small" data-sx="boardify">Turn ${old.length === 1 ? 'it' : 'them'} into boards</button></div>` : ''}
+    ${lost.length ? `<details class="bx-lost"><summary><b>${plural(lost.length, 'line')} from the script ${lost.length === 1 ? 'is' : 'are'} not in any board.</b> <button class="linkbtn" data-sx="lostok">Dismiss</button></summary><ul>${lost.map((y) => `<li>“${esc(y)}”</li>`).join('')}</ul></details>` : ''}</div>
+    ${!bs.length ? `<div class="cv-ep bx-empty"><h3>No boards yet</h3>${e.script ? `<p>This episode has a script. Draft its boards: each becomes a frame here with its shots, set, characters and outfits filled in, wired into a MAGI-2 clip. Nothing is generated.</p><button class="sx-btn primary" data-sx="draft" ${SX.drafting ? 'disabled' : ''}>${SX.drafting ? 'Drafting boards… about a minute' : 'Draft boards from script'}</button>` : '<p>Add the script from the Script tab on the left, or start a board by hand.</p>'}<button class="sx-btn" data-sx="addboard">${ic('plus')} Start a board by hand</button></div>` : ''}`;
 }
-function showBoard(id) { // switch the centre to another board, leaving the player alone
-  pickBoard(id); SX.shown = id; const c = $('#sx-center'); if (!c) return; c.innerHTML = centerHtml(); c.scrollTop = 0;
-  $$('#pl-marks span').forEach((x, i) => x.classList.toggle('on', !!PL.segs[i] && PL.segs[i].s.id === id));
+function cvToShot(sid, pid, media) { const s = scene(sid), p = panelOf(sid, pid); if (s && p) putPicture(s, p, media).then(() => toast("That picture is now the shot's still. Approve it when it is right.")).catch(showError); }
+function showBoard(id, smooth) { // bring a board's frame into view, leaving the player alone
+  pickBoard(id); SX.shown = id; $$('#cv-world .cv-frame').forEach((x) => x.classList.toggle('cur', x.dataset.frame === id)); $$('#sx .bx-tabs [data-jump]').forEach((x) => x.classList.toggle('on', x.dataset.jump === id));
+  if (typeof cvFocusFrame === 'function') cvFocusFrame(id, smooth !== false);
+  $$('#pl-marks span').forEach((x) => x.classList.toggle('on', x.dataset.sid === id));
 }
 function renderStudio(full) {
   if (SX.view !== 'ep') return; const n = SX.ep, e = epInfo(n), x = epStats(n), bs = x.bs, p = S.project; store.set('sxLastEp', String(n)); store.set('sxLastAt', String(Date.now()));
-  const cur = curBoard(n);
-  const keep = { c: $('#sx-center') && $('#sx-center').scrollTop, l: $('#sx-lib .lb-body') && $('#sx-lib .lb-body').scrollTop, same: SX.shown === (cur && cur.id) };
-  SX.shown = cur && cur.id;
+  const cur = curBoard(n), first = SX.mounted !== n, keepL = $('#sx-lib .lb-body') && $('#sx-lib .lb-body').scrollTop;
+  SX.shown = cur && cur.id; SX.mounted = n;
   sxEl().innerHTML = topBar(`${backBtn('#/show')}<span class="sx-ttl">${esc(p.name)}</span><span class="mono cyan">${esc(e.code)}</span>${e.title ? `<span class="sx-ttl sm">“${esc(e.title)}”</span>` : ''}
       <span class="sx-chip mono"><span>${fmt(x.secs)} of ${fmt(p.episodeLength || 150)}</span><i></i><span class="ok">${x.readyBoards}/${bs.length} boards ready</span></span>`,
     `<button class="sx-btn small" data-sx="animatic" ${bs.some((s) => (s.panels || []).length) ? '' : 'disabled'}>${ic('film')} Animatic</button><button class="sx-btn small" data-sx="export">Export</button>
-      <button class="sx-btn primary small" data-sx="genall" ${x.ready.length ? '' : 'disabled title="No board is ready yet: every shot needs an approved still"'}>Generate ${x.ready.length} ready · ${money(x.ready.reduce((k, s) => k + costOf(s), 0))}</button>`) + `<div class="sx-studio">
+      <button class="sx-btn primary small" data-sx="genall" ${x.ready.length ? '' : 'disabled title="No board is ready yet: every shot needs an approved still"'}>Generate ${x.ready.length} ready · ${money(x.ready.reduce((k, s) => k + costOf(s), 0))}</button>`) + `<div class="sx-studio ${SX.libOff ? 'nolib' : ''} ${SX.castOff ? 'nocast' : ''}">
     <aside class="sx-lib" id="sx-lib">${libHtml()}</aside>
-    <main class="sx-center" id="sx-center">${centerHtml()}</main>
+    <main class="sx-center cv" id="cv"></main>
     <aside class="sx-cast">${castHtml()}</aside>
+    <button class="sx-rail l" data-sx="libtoggle" title="${SX.libOff ? 'Show' : 'Hide'} the library">${SX.libOff ? '›' : '‹'}</button><button class="sx-rail r" data-sx="casttoggle" title="${SX.castOff ? 'Show' : 'Hide'} the cast">${SX.castOff ? '‹' : '›'}</button>
     <footer class="sx-player" id="sx-player">${playerHtml()}</footer></div>`;
-  if (keep.c && keep.same) $('#sx-center').scrollTop = keep.c; if (keep.l && $('#sx-lib .lb-body')) $('#sx-lib .lb-body').scrollTop = keep.l;
+  if (keepL && $('#sx-lib .lb-body')) $('#sx-lib .lb-body').scrollTop = keepL;
+  CV.ep = n; cvMount();
+  if (first && cur) requestAnimationFrame(() => showBoard(cur.id, false)); // opening an episode shows the board you were on
   SX.sigs = {}; bs.forEach((s) => { SX.sigs[s.id] = boardSig(s); }); plLoad();
 }
 const boardSig = (s) => JSON.stringify([s.takes.map((t) => [t.id, t.status, t.video, t.review && t.review.status, t.review && t.review.score]), s.chosen]);
@@ -334,7 +349,7 @@ function refreshBoard(s) { // one board, without touching the rest of the page
   SX.sigs[s.id] = boardSig(s);
   const el = $(`#sx [data-board="${s.id}"]`); if (!el) return plLoad();
   const a = document.activeElement; if (a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-  el.outerHTML = boardHtml(s, epBoards(SX.ep).indexOf(s)); plLoad();
+  el.outerHTML = boardHtml(s, epBoards(SX.ep).indexOf(s)); plLoad(); if (typeof cvMini === 'function') cvMini();
 }
 setInterval(() => { if (SX.view !== 'ep' || !S) return; epBoards(SX.ep).forEach((s) => { if (SX.sigs[s.id] !== boardSig(s)) refreshBoard(s); }); }, 3000);
 function setBoard(s, fields) { patchScene(s, fields); }
@@ -362,7 +377,7 @@ function editShot(s, p) {
   d.onchange = d.oninput; d.oncancel = () => refreshBoard(s); d.ondragover = null; d.ondrop = null;
   d.onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) { d.close(); return refreshBoard(s); }
     if (b.dataset.pe === 'del') { if (SX.sure !== p.id) { SX.sure = p.id; return draw(); } SX.sure = null; s.panels.splice(s.panels.indexOf(p), 1); setBoard(s, { panels: s.panels, duration: SH.panelSeconds(s) }); d.close(); refreshBoard(s); }
-    if (b.dataset.pe === 'canvas') { d.close(); await flush(); BD.mode = 'canvas'; store.set('bdMode', 'canvas'); openBoard({ sid: s.id }); await cvOpenPanel(s.id, p.id); } };
+    if (b.dataset.pe === 'canvas') { d.close(); await flush(); await cvOpenPanel(s.id, p.id); toast('Laid out how this still is made, to the right of the boards. Change a step and run it, then wire the picture back into the shot.'); } };
   draw(); d.showModal();
 }
 
@@ -379,7 +394,7 @@ function plLoad() {
   PL.total = t; const tr = $('#pl-track'); if (!tr) return;
   tr.innerHTML = PL.segs.map((g, i) => `<span style="flex:${g.dur} 1 0" class="${g.video ? 'v' : (g.s.panels || []).some((p) => p.still) ? 'a' : ''}" data-k="${i}" title="Board ${i + 1}: ${esc(g.s.name || '')} · ${Math.round(g.dur)} s · ${g.video ? 'video' : (g.s.panels || []).some((p) => p.still) ? 'storyboard stills' : 'nothing yet'}"></span>`).join('') + '<i id="pl-head"></i>';
   const w = (tr.getBoundingClientRect().width || 600), room = 86 / w; let last = -1;
-  $('#pl-marks').innerHTML = PL.segs.map((g, i) => { const at = g.start / (PL.total || 1); if (last >= 0 && at - last < room) return ''; last = at; return `<span style="left:${100 * at}%" class="${SX.shown === g.s.id ? 'on' : ''}">B${i + 1} · ${fmt(g.start)}</span>`; }).join('');
+  $('#pl-marks').innerHTML = PL.segs.map((g, i) => { const at = g.start / (PL.total || 1); if (last >= 0 && at - last < room) return ''; last = at; return `<span style="left:${100 * at}%" data-sid="${g.s.id}" class="${SX.shown === g.s.id ? 'on' : ''}">B${i + 1} · ${fmt(g.start)}</span>`; }).join('');
   plShow(PL.from || 0, true);
 }
 function plSeg(t) { let k = 0; for (let i = 0; i < PL.segs.length; i++) if (t >= PL.segs[i].start - 1e-6) k = i; return k; }
@@ -411,6 +426,7 @@ sxEl().addEventListener('click', async (e) => {
   const open = e.target.closest('[data-open]'); if (open) { try { open.disabled = true; await flush(); await api('POST', '/api/projects/open', { file: open.dataset.open }); sel = null; checked.clear(); await sync(); SX.showTab = 'episodes'; location.hash = '#/show/episodes'; } catch (err) { open.disabled = false; showError(err); } return; }
   const lt = e.target.closest('[data-libtab]'); if (lt) { SX.libTab = lt.dataset.libtab; $('#sx-lib').innerHTML = libHtml(); return; }
   const jump = e.target.closest('[data-jump]'); if (jump) { showBoard(jump.dataset.jump); return; }
+  const fr = e.target.closest('.cv-frame'); if (fr && fr.dataset.frame !== SX.shown) { pickBoard(fr.dataset.frame); SX.shown = fr.dataset.frame; $$('#cv-world .cv-frame').forEach((x) => x.classList.toggle('cur', x === fr)); $$('#sx .bx-tabs [data-jump]').forEach((x) => x.classList.toggle('on', x.dataset.jump === SX.shown)); }
   const pm = e.target.closest('[data-plmode],[data-plvo]'); if (pm) { if (pm.dataset.plmode) { PL.mode = pm.dataset.plmode; store.set('plMode', PL.mode); } else { PL.vo = !PL.vo; store.set('plVO', PL.vo ? '1' : '0'); } const was = PL.playing; plStop(); $('#sx-player').innerHTML = playerHtml(); PL.cur = -1; plLoad(); if (was) plPlay(); return; }
   if (e.target.closest('#pl-play')) return PL.playing ? plStop() : plPlay();
   const tr = e.target.closest('#pl-track'); if (tr) { const r = tr.getBoundingClientRect(); return plSeek(PL.total * (e.clientX - r.left) / r.width, true); }
@@ -432,12 +448,12 @@ sxEl().addEventListener('click', async (e) => {
     // studio
     else if (a === 'draft') draftEpisode();
     else if (a === 'lostok') { delete SX.lost[SX.ep]; renderStudio(); }
-    else if (a === 'addboard') { await flush(); const r = await api('POST', '/api/scenes', { board: true, episode: SX.ep, name: 'New board' }); await sync(); pickBoard(r.scene.id); renderStudio(); }
+    else if (a === 'addboard') { await flush(); const r = await api('POST', '/api/scenes', { board: true, episode: SX.ep, name: 'New board' }); await sync(); pickBoard(r.scene.id); renderStudio(); requestAnimationFrame(() => showBoard(r.scene.id)); }
     else if (a === 'boardify') { b.disabled = true; for (const x of epBoards(SX.ep).filter((y) => !y.board)) await api('POST', `/api/scenes/${x.id}/board`); await sync(); renderStudio(); toast('Turned them into boards. Check each one\'s characters, outfits and set.'); }
     else if (a === 'genall') { const ids = epBoards(SX.ep).filter((x) => boardStatus(x)[0] === 'ready').map((x) => x.id); preflight(ids, true); }
     else if (a === 'animatic') animatic(epBoards(SX.ep));
     else if (a === 'export') exportDialog();
-    else if (a === 'canvas') { await flush(); BD.mode = 'canvas'; store.set('bdMode', 'canvas'); openBoard({}); }
+    else if (a === 'libtoggle' || a === 'casttoggle') { SX[a === 'libtoggle' ? 'libOff' : 'castOff'] = !SX[a === 'libtoggle' ? 'libOff' : 'castOff']; renderStudio(); }
     else if (a === 'libgen') { const prompt = $('#lb-prompt').value.trim(); if (!prompt) return; SX.busy.lib = true; $('#sx-lib').innerHTML = libHtml(); $('#lb-prompt').value = prompt;
       const f = SX.focus && scene(SX.focus), use = $('#lb-board') && $('#lb-board').checked && f, images = [];
       if (use) { SH.boardItems(Object.assign({}, f, { panels: [] }), S.project).forEach((it) => images.push({ media: it.id, label: it.note })); }
@@ -455,7 +471,7 @@ sxEl().addEventListener('click', async (e) => {
     else if (a === 'rmchar') { const c = (s.chars || []).slice(); c.splice(+b.dataset.ci, 1); setBoard(s, { chars: c }); refreshBoard(s); }
     else if (a === 'rmset') { setBoard(s, { setSid: null, setMedia: null }); refreshBoard(s); }
     else if (a === 'rmvo') { setBoard(s, { vo: null }); refreshBoard(s); }
-    else if (a === 'up' || a === 'down') { await flush(); await api('POST', `/api/scenes/${s.id}/move`, { dir: a === 'up' ? -1 : 1 }); await sync(); renderStudio(); }
+    else if (a === 'up' || a === 'down') { const bs = epBoards(SX.ep), o = bs[bs.indexOf(s) + (a === 'up' ? -1 : 1)], fr = cvC().frames; if (o && fr[s.id] && fr[o.id]) { [fr[s.id], fr[o.id]] = [fr[o.id], fr[s.id]]; cvSave(true); } await flush(); await api('POST', `/api/scenes/${s.id}/move`, { dir: a === 'up' ? -1 : 1 }); await sync(); renderStudio(); requestAnimationFrame(() => showBoard(s.id)); }
     else if (a === 'delboard') { if (sure !== s.id) { SX.sure = s.id; return refreshBoard(s); } SX.sure = null; await flush(); await api('DELETE', '/api/scenes/' + s.id); await sync(); renderStudio(); toast('Board deleted.', 'Undo', async () => { await api('POST', '/api/undo-delete'); await sync(); renderStudio(); }, 10000); }
     else if (a === 'play') { const g = PL.segs.find((x) => x.s.id === s.id); if (g) { plSeek(g.start); plPlay(); } }
     else if (a === 'gen') preflight([s.id], true);
@@ -501,9 +517,12 @@ function accepts(zone, d) {
   if (k === 'vo') return d.t === 'audio';
   return false;
 }
-sxEl().addEventListener('dragover', (e) => { const z = e.target.closest('[data-drop]'); $$('#sx .drop-ok').forEach((x) => { if (x !== z) x.classList.remove('drop-ok'); }); if (z && accepts(z, SX.drag)) { e.preventDefault(); z.classList.add('drop-ok'); } });
+sxEl().addEventListener('dragover', (e) => { const z = e.target.closest('[data-drop]'); $$('#sx .drop-ok').forEach((x) => { if (x !== z) x.classList.remove('drop-ok'); }); if (z && accepts(z, SX.drag)) { e.preventDefault(); z.classList.add('drop-ok'); } 
+  else if (!z && SX.drag && SX.drag.t !== 'line' && SX.drag.t !== 'audio' && e.target.closest('#cv') && !e.target.closest('.cv-frame,.cv-dock,.cv-panel,.cv-tr,.cv-bar,.cv-ep')) e.preventDefault(); });
 sxEl().addEventListener('drop', async (e) => {
-  const z = e.target.closest('[data-drop]'), d = SX.drag; SX.drag = null; $$('#sx .drop-ok').forEach((x) => x.classList.remove('drop-ok')); if (!z || !accepts(z, d)) return; e.preventDefault();
+  const z = e.target.closest('[data-drop]'), d = SX.drag; SX.drag = null; $$('#sx .drop-ok').forEach((x) => x.classList.remove('drop-ok'));
+  if (!z && d && e.target.closest('#cv') && !e.target.closest('.cv-frame') && (d.t === 'img' || d.t === 'subj' || (d.t === 'shot' && d.media))) { e.preventDefault(); const onto = e.target.closest('.cv-n'); try { await cvDropAt([d.t === 'subj' ? { sid: d.sid } : { media: d.media }], e.clientX, e.clientY, onto && node(onto.dataset.n)); } catch (err) { showError(err); } return; }
+  if (!z || !accepts(z, d)) return; e.preventDefault();
   const s = scene(z.dataset.sid); if (!s) return; const k = z.dataset.drop;
   try {
     if (k === 'char') { const c = (s.chars || []).map((x) => Object.assign({}, x)), i = +z.dataset.ci, prev = c[i]; const same = prev && subj(prev.sid) && groupOf(subj(prev.sid)) === groupOf(subj(d.sid)); c[i] = { sid: d.sid, outfit: same ? prev.outfit : '' }; while (c.length > 3) c.pop(); setBoard(s, { chars: c.filter(Boolean) }); refreshBoard(s); }
