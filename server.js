@@ -451,7 +451,7 @@ function cleanCanvases(cs) { const out = {}; if (cs && typeof cs === 'object') f
 // Episodes: a title, a code (101, 102…) and the script they are drafted from. Their boards are the scenes with that episode number.
 function cleanEpisodes(e) {
   const out = {}, src = e && typeof e === 'object' ? e : {};
-  for (const k of Object.keys(src)) { const n = Math.floor(Number(k)); if (!(n >= 1 && n <= 999)) continue; const x = src[k] || {}; out[n] = { title: String(x.title || '').slice(0, 120), code: String(x.code || 100 + n).slice(0, 8), script: String(x.script || '').slice(0, 120000) }; }
+  for (const k of Object.keys(src)) { const n = Math.floor(Number(k)); if (!(n >= 1 && n <= 999)) continue; const x = src[k] || {}; out[n] = { title: String(x.title || '').slice(0, 120), code: String(x.code || 100 + n).slice(0, 8), script: String(x.script || '').slice(0, 120000), notes: String(x.notes || '').slice(0, 6000), by: String(x.by || '').slice(0, 200), draft: String(x.draft || '').slice(0, 40) }; }
   for (const s of P.scenes || []) if (!out[s.episode]) out[s.episode] = { title: '', code: String(100 + s.episode), script: '' }; // episodes that only exist as scene numbers
   return out;
 }
@@ -560,7 +560,7 @@ const server = http.createServer(async (req, res) => {
 
     let m;
     if (M === 'GET' && p === '/') return serveFile(req, res, path.join(ROOT, 'public', 'index.html'), true);
-    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js|board\.js|canvas\.js|studio\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
+    if (M === 'GET' && (m = p.match(/^\/(app\.js|app\.css|shared\.js|board\.js|canvas\.js|studio\.js|script\.js)$/))) return serveFile(req, res, path.join(ROOT, 'public', m[1]), true);
     if (M === 'GET' && p === '/vendor/richtext.js') return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'richtext.js'), true); // the text editor (TipTap), bundled into one file
     if (M === 'GET' && (m = p.match(/^\/vendor\/fonts\/(commissioner|crimson-pro|spline-sans-mono)\.woff2$/))) { res.setHeader('Cache-Control', 'public, max-age=604800'); return serveFile(req, res, path.join(ROOT, 'public', 'vendor', 'fonts', m[1] + '.woff2')); } // the studio's three fonts (SIL Open Font License)
     if (M === 'GET' && p === '/favicon.ico') { res.writeHead(204); return res.end(); }
@@ -656,21 +656,23 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = p.match(/^\/api\/episodes\/(\d+)$/))) {
       const n = Number(m[1]), ep = P.episodes[n]; if (!ep) return send(res, 404, { error: 'Episode not found.' });
-      if (M === 'PATCH') { const b = await readJson(req); for (const k of ['title', 'code', 'script']) if (typeof b[k] === 'string') ep[k] = b[k].slice(0, k === 'script' ? 120000 : k === 'title' ? 120 : 8); save(); return send(res, 200, { episode: ep }); }
+      if (M === 'PATCH') { const b = await readJson(req); for (const k of ['title', 'code', 'script', 'notes', 'by', 'draft']) if (typeof b[k] === 'string') ep[k] = b[k].slice(0, { script: 120000, notes: 6000, by: 200, title: 120, draft: 40 }[k] || 8); save(); return send(res, 200, { episode: ep }); } // notes: the idea box; by and draft: the cover
       if (M === 'DELETE') { if (P.scenes.some((s) => s.episode === n)) return send(res, 400, { error: 'This episode still has boards. Delete them first.' }); delete P.episodes[n]; save(); return send(res, 200, { ok: true }); }
     }
     if (M === 'POST' && (m = p.match(/^\/api\/episodes\/(\d+)\/boards\/draft$/))) { // boards from the episode's script; nothing is generated
       const n = Number(m[1]), ep = P.episodes[n]; if (!ep) return send(res, 404, { error: 'Episode not found.' });
-      if (P.scenes.some((s) => s.episode === n)) return send(res, 400, { error: 'This episode already has boards.' });
+      const b = await readJson(req), append = !!b.append, text = String(typeof b.text === 'string' && b.text.trim() ? b.text : ep.script).replace(/\[\[[\s\S]*?\]\]/g, ''); // a scene sent from the script editor adds boards; [[notes]] are the writer's own
+      if (!append && P.scenes.some((s) => s.episode === n)) return send(res, 400, { error: 'This episode already has boards.' });
       try {
-        const r = await SB.draftBoards(ep.script, P, uid), made = [];
-        if (P.scenes.some((s) => s.episode === n)) return send(res, 400, { error: 'This episode already has boards.' });
+        const r = await SB.draftBoards(text, P, uid), made = [];
+        if (!append && P.scenes.some((s) => s.episode === n)) return send(res, 400, { error: 'This episode already has boards.' });
         for (const bd of r.boards) {
           const setSid = bd.place ? addSubjectNamed(bd.place, 'place') : null, chars = bd.characters.map((c) => { const sid = addSubjectNamed(c, 'person'); const o = Object.entries(bd.outfits || {}).find(([k]) => k.toLowerCase() === c.toLowerCase()); return { sid, outfit: o ? String(o[1]).slice(0, 300) : '' }; }).filter((c) => c.sid);
           const s = newScene({ episode: n, board: true, name: bd.name || 'Board', chars, setSid, bset: bd.set, blight: bd.light, bsound: bd.sound, overview: bd.overview, panels: bd.panels, prompt: bd.panels.map((x) => x.action).join(' ') });
           cleanScene(s); made.push(s);
         }
-        const last = [...P.scenes].reverse().find((x) => x.episode < n), at = last ? P.scenes.indexOf(last) + 1 : 0; P.scenes.splice(at, 0, ...made); save();
+        const last = [...P.scenes].reverse().find((x) => (append ? x.episode <= n : x.episode < n)), at = last ? P.scenes.indexOf(last) + 1 : 0; P.scenes.splice(at, 0, ...made); save();
+        if (append) return send(res, 200, { boards: made.length, engine: r.engine, lost: r.lost, ids: made.map((x) => x.id) });
         return send(res, 200, { boards: made.length, engine: r.engine, lost: r.lost });
       } catch (e) { return send(res, 400, { error: e.message }); }
     }

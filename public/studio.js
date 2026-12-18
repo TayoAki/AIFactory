@@ -43,6 +43,7 @@ function sxRoute() {
   if (!$('#board').hidden && typeof closeBoard === 'function') closeBoard(); $('#board').innerHTML = '';
   sxEl().hidden = false; document.body.classList.add('sx-on'); if (!h.startsWith('#/ep/')) { SX.mounted = null; CV.ep = null; }
   if (h.startsWith('#/ep/')) { SX.view = 'ep'; SX.ep = Number(h.slice(5)) || 1; renderStudio(true); }
+  else if (h.startsWith('#/script/')) { SX.view = 'script'; SX.ep = Number(h.slice(9)) || 1; renderScript(); }
   else if (h.startsWith('#/show')) { SX.view = 'show'; SX.tab = h.split('/')[2] || SX.showTab || 'episodes'; SX.showTab = SX.tab; renderShow(); }
   else { SX.view = 'home'; renderHome(); }
 }
@@ -137,7 +138,7 @@ function renderShow() {
       <span class="pv">${thumbs.length ? thumbs.map((q) => `<img src="${upl(q.still)}" alt="">`).join('') : `<span class="ph">${esc(e.code)}</span>`}</span>
       <b>${e.title ? '“' + esc(e.title) + '”' : 'Episode ' + esc(e.code)}</b><small>${x.bs.length ? `${plural(x.bs.length, 'board')} · Storyboard ${x.ok}/${x.shots} · Video ${x.vids}/${x.bs.length}` : e.script ? 'Script ready · no boards yet' : 'No script yet'}</small>
       <span class="bar" title="Storyboard: ${x.ok} of ${x.shots} shots approved"><i style="width:${x.shots ? (100 * x.ok) / x.shots : 0}%"></i></span>
-      <span class="ft mono"><span>${x.bs.length ? `${fmt(x.secs)} / ${fmt(p.episodeLength || 150)}` : `${fmt(p.episodeLength || 150)} target`}</span><span>${x.ready.length ? `${money(x.ready.reduce((k, s) => k + costOf(s), 0))} ready` : `${money(x.est)} est.`}</span></span></button>`;
+      <span class="sx-mini sp-open" data-go="#/script/${n}">${e.script ? 'Script' : 'Write the script'}</span><span class="ft mono"><span>${x.bs.length ? `${fmt(x.secs)} / ${fmt(p.episodeLength || 150)}` : `${fmt(p.episodeLength || 150)} target`}</span><span>${x.ready.length ? `${money(x.ready.reduce((k, s) => k + costOf(s), 0))} ready` : `${money(x.est)} est.`}</span></span></button>`;
   };
   const look = (id, g) => { const u = subj(id), img = SH.firstImage(p, id), ln = lookName(u), nm = subjMedia(id).length; return `<div class="sx-look" data-id="${id}"><span class="pic">${img ? `<img src="${upl(img)}" alt="">` : `<span class="ph">${ic((u.kind || 'person') === 'person' ? 'person' : 'img')}No picture</span>`}${SX.busy[id] ? '<span class="spin">Drawing…</span>' : ''}<span class="cnt mono">${subjMedia(id).length || ''}</span></span>
     <b>${esc(g || u.name)}${g && ln ? ` <span class="dim">· ${esc(ln)}</span>` : ''}</b><small>${esc(short(noteOf(u), 70)) || `<span class="mono">${nm ? plural(nm, 'file') : 'No photos yet'}</span>`}</small>
@@ -173,7 +174,7 @@ function addEpisodeDialog(blank) {
   d.onchange = null; d.oninput = null; d.oncancel = null; d.ondragover = null; d.ondrop = null;
   d.onclick = async (e) => { const b = e.target.closest('button,[data-ae]'); if (!b) return; if (b.dataset.x !== undefined) return d.close();
     if (b.dataset.ae === 'file') return chooseFiles(SCRIPT_FILES, false, async (fs) => { try { $('#ae-script').value = await readScriptFile(fs[0]); } catch (err) { showError(err); } });
-    if (b.dataset.ae === 'go') { b.disabled = true; try { const r = await api('POST', '/api/episodes', { title: $('#ae-title').value.trim(), script: $('#ae-script') ? $('#ae-script').value : '' }); await sync(); d.close(); location.hash = '#/ep/' + r.n; } catch (err) { b.disabled = false; showError(err); } } };
+    if (b.dataset.ae === 'go') { b.disabled = true; try { const r = await api('POST', '/api/episodes', { title: $('#ae-title').value.trim(), script: $('#ae-script') ? $('#ae-script').value : '' }); await sync(); d.close(); location.hash = '#/script/' + r.n; } catch (err) { b.disabled = false; showError(err); } } };
   d.showModal(); $('#ae-title').focus();
 }
 function addSubjectDialog(kind) {
@@ -347,7 +348,7 @@ function renderStudio(full) {
   SX.shown = cur && cur.id; SX.mounted = n;
   sxEl().innerHTML = topBar(`${backBtn('#/show')}<span class="sx-ttl">${esc(p.name)}</span><span class="mono cyan">${esc(e.code)}</span>${e.title ? `<span class="sx-ttl sm">“${esc(e.title)}”</span>` : ''}
       <span class="sx-chip mono"><span>${fmt(x.secs)} of ${fmt(p.episodeLength || 150)}</span><i></i><span class="ok">${x.readyBoards}/${bs.length} boards ready</span></span>`,
-    `<button class="sx-btn small ${SH.hasCamera(p) ? 'on' : ''}" data-sx="camera" title="One camera, lens and color grade for every clip and still, so the shots cut together">${SH.hasCamera(p) ? 'Camera ✓' : 'Camera'}</button><button class="sx-btn small" data-sx="animatic" ${bs.some((s) => (s.panels || []).length) ? '' : 'disabled'}>${ic('film')} Animatic</button><button class="sx-btn small" data-sx="export">Export</button>
+    `<button class="sx-btn small" data-go="#/script/${n}" title="Write and edit this episode's script">Script</button><button class="sx-btn small ${SH.hasCamera(p) ? 'on' : ''}" data-sx="camera" title="One camera, lens and color grade for every clip and still, so the shots cut together">${SH.hasCamera(p) ? 'Camera ✓' : 'Camera'}</button><button class="sx-btn small" data-sx="animatic" ${bs.some((s) => (s.panels || []).length) ? '' : 'disabled'}>${ic('film')} Animatic</button><button class="sx-btn small" data-sx="export">Export</button>
       <button class="sx-btn primary small" data-sx="genall" ${x.ready.length ? '' : 'disabled title="No board is ready yet: every shot needs an approved still"'}>Generate ${x.ready.length} ready · ${money(x.ready.reduce((k, s) => k + costOf(s), 0))}</button>`) + `<div class="sx-studio ${SX.libOff ? 'nolib' : ''} ${SX.castOff ? 'nocast' : ''}">
     <aside class="sx-lib" id="sx-lib">${libHtml()}</aside>
     <main class="sx-center cv" id="cv"></main>
@@ -480,7 +481,7 @@ sxEl().addEventListener('click', async (e) => {
     else if (a === 'libup') chooseFiles(IMG, true, async (fs) => { for (const f of fs) { try { const r = await uploadFile(f, { library: 1 }); S.project.media[r.id] = r.media; S.project.library = (S.project.library || []).concat(r.id); } catch (err) { showError(err); } } $('#sx-lib').innerHTML = libHtml(); });
     else if (a === 'audioup') chooseFiles('audio/mpeg,audio/wav,.mp3,.wav', true, async (fs) => { for (const f of fs) { try { const r = await uploadFile(f, { library: 1 }); S.project.media[r.id] = r.media; S.project.library = (S.project.library || []).concat(r.id); } catch (err) { showError(err); } } $('#sx-lib').innerHTML = libHtml(); });
     else if (a === 'rmlib') { await api('DELETE', '/api/library/' + b.dataset.mid); S.project.library = S.project.library.filter((x) => x !== b.dataset.mid); $('#sx-lib').innerHTML = libHtml(); }
-    else if (a === 'editscript') { const ep = epInfo(SX.ep); const v = await new Promise((res) => { ask(`<h2>Script for ${esc(ep.code)}</h2><textarea id="es-text" rows="18" style="font:13px/1.5 ui-monospace,monospace">${esc(ep.script || '')}</textarea>`, 'Save', true).then((ok) => res(ok ? $('#es-text').value : null)); }); if (v != null) { await api('PATCH', '/api/episodes/' + SX.ep, { script: v }); S.project.episodes[SX.ep] = Object.assign(epInfo(SX.ep), { script: v }); renderStudio(); } }
+    else if (a === 'editscript') { location.hash = '#/script/' + SX.ep; }
     else if (!s) return;
     else if (a === 'addshot') { if ((s.panels || []).length >= 6) return; s.panels.push(newShot()); setBoard(s, { panels: s.panels, duration: SH.panelSeconds(s) }); refreshBoard(s); editShot(s, s.panels[s.panels.length - 1]); }
     else if (a === 'edit' && p) editShot(s, p);

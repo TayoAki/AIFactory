@@ -10,6 +10,18 @@ The app opens on **Home**: your shows as posters, with "Continue editing" on the
 - **The show page** has three tabs. **Episodes**: a card per episode with its status, storyboard and video progress, and its video cost (ready boards, or an estimate). **Cast**: characters belong to the show, and each can have several looks (for example "age 20" and "mid-20s"). "Add a character" and "+ Look" open one form: the character, the look's name, 1 to 3 photos, notes, and a four-view reference sheet made with Nano Banana (about $0.04). Natural, unretouched photos give the most natural faces. **Settings**: format, episode length, look lines, series notes and "video only from an approved storyboard".
 - **Click an episode** to open its studio.
 
+### The script editor
+
+Each episode's **Script** (on its card on the show page, or the Script button in its studio) opens a screenplay editor.
+
+- **Elements:** Scene heading, Action, Character, Parenthetical, Dialogue, Transition, Comment and Subtitle, laid out as on a screenplay page. **Tab** cycles the element (Shift+Tab goes back), **Enter** starts the next one (a character is followed by dialogue, a heading by action), and Enter on an empty element turns it back into action. Ctrl+1 to 8 pick an element directly; a line starting INT. or EXT. becomes a heading by itself.
+- **@** lists the cast and places to tag; known names are marked on the page. Pasting a script splits it into elements.
+- **Right panel:** the scene you are in, with its cast (and whether each has a voice), its set, its length, and the boards that came from it (also shown on the heading, e.g. "B3 B4 · 24s"); the episode's estimated runtime, pages and how many scenes have boards. People who speak but are not in the cast, and a heading's place, can be added from there.
+- **Page, Cards and Cover:** Cards shows one card per scene; drag a card to move the scene. Cover holds the episode title, who wrote it and the draft.
+- **Left:** the episodes and an idea box of notes for the episode.
+- **Send to storyboard** drafts boards from the script (nothing is generated). When the episode already has boards, it sends only the scene you are in as new boards. **Print** gives the script with a title page, to print or save as a PDF.
+- Saved as you type, as plain text in the usual screenplay layout: comments are written as [[notes]] and are not drafted into boards.
+
 ### The episode studio
 
 The show screens use their own look: a neutral dark slate that does not tint skin tones, cobalt and cyan accents, Crimson Pro titles, Commissioner for the interface and Spline Sans Mono for timecodes and costs. The fonts are served from the app itself (`public/vendor/fonts`).
