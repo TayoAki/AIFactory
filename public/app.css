@@ -504,3 +504,10 @@ button.rv{cursor:pointer}
 .camgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:10px 0}
 .camgrid label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
 .campre{white-space:pre-wrap;background:#fafafd;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.45 ui-monospace,monospace;margin:4px 0 0}
+/* setup: the look, voices, readiness */
+.wzrow.cast{display:grid;grid-template-columns:auto minmax(0,1fr) 118px minmax(0,1.3fr) 84px}.wzrow.cast>:last-child{justify-self:end}.wzrow input.wzvoice{font-weight:400}
+.wzguide{margin:4px 0 6px;line-height:1.4;white-space:normal}
+.okt{color:var(--ok);font-size:12px;font-weight:600}
+.wzready{border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px;margin:0 0 12px}
+.wzready .h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:8px 0 2px;display:flex;gap:8px;align-items:baseline}
+.wzready .h .mini,.wzready .h .okt{text-transform:none;letter-spacing:0}

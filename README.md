@@ -80,12 +80,13 @@ One project is open at a time. Starting or opening another puts the current one 
 
 ## Setting up a series, step by step
 
-"Series setup" at the top walks through the same things in four steps, and opens by itself on a new, empty project:
+"Series setup" at the top walks through the same things in five steps, and opens by itself on a new, empty project. Along the way it covers the series-wide part of the "Before you generate" checklist, so a new series starts ready:
 
 1. **Your series.** With an AI key set, this is a short interview: it asks one question at a time (what it is about, the lead, the others, the places, the format, the style, how episode 1 opens) and a summary fills in beside it. Say "you decide" to let it choose, and press "Use this and continue" when it looks right; nothing is saved before that. Without a key, or if you prefer, it is a short form: the name, the shape of the video, and a few sentences about the story.
-2. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions.
-3. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out.
-4. **First episode.** Plan scenes from your story or a script, or go straight to writing scene 1.
+2. **The look.** One camera for the whole series: camera, lens, focal length, depth of field, texture and color grade, or start from a cinema, 1990s film or phone look. A preview shows the lines every clip and still will get. "Camera" at the top changes it later.
+3. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions. Each person has a Voice box (accent, where they are from, age), which goes into every clip they speak in.
+4. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out. Each card says what makes a good reference: a character sheet (front, side, back, a face close-up and height), an empty picture of a place (no people), a prop sheet from several angles. It shows a tick once it has one, and "Copy a prompt to make it" copies a prompt for your image model, with the series look written in.
+5. **First episode.** A ready check first: the look, a picture of everyone and everything, and a voice for everyone who speaks, each with a button back to the step that fixes it. Then plan scenes from your story or a script, or go straight to writing scene 1.
 
 Everything is saved as you go, so you can stop at any step. Nothing is generated or charged.
 

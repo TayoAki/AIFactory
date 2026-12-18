@@ -1052,8 +1052,35 @@ $('#projects').onclick = openProjects;
 const SHEET = 'a sheet showing several views; use the design only, not the layout';
 function projectEmpty() { const p = S.project; return !Object.keys(p.subjects).length && !p.scenes.some((s) => String(s.prompt || '').trim() || s.takes.length); }
 function seriesSetup(startAt) {
-  const d = $('#dlg'), STEPS = ['Your series', 'Your cast', 'Reference sheets', 'First episode'], ai = S.config.refineEngine === 'ai';
-  let at = startAt || 0, suggested = [], note = '', fresh = false;
+  const d = $('#dlg'), STEPS = ['Your series', 'The look', 'Your cast', 'Reference sheets', 'First episode'], LAST = STEPS.length - 1, ai = S.config.refineEngine === 'ai';
+  let at = startAt || 0, suggested = [], note = '', fresh = false, cam = Object.assign({}, S.project.camera || {});
+  // The checklist's project-wide items, walked through here so a new series starts ready: one camera look (step 1),
+  // a voice for everyone who speaks (step 2), a sheet or empty picture of every person, place and prop (step 3).
+  const camText = () => { const l = SH.cameraLines(null, { camera: cam }); return l.length ? l.join('\n') : 'Nothing yet. Fill in a box or start from one of the looks above.'; };
+  const saveCam = async () => { const c = {}; for (const [k] of SH.CAMERA) { const v = String(cam[k] || '').replace(/\s+/g, ' ').trim(); if (v) c[k] = v; } if (JSON.stringify(c) === JSON.stringify(S.project.camera || {})) return; await api('PATCH', '/api/project', { camera: c }); S.project.camera = c; cameraBtn(); };
+  const hasPic = (id) => subjMedia(id).some((m) => med(m.id).kind === 'image');
+  const GUIDE = { person: 'A character sheet: front, side, back, a face close-up and their height, in the clothes they wear most.', place: 'An empty picture of the place: no people, in the light you want it to have.', prop: 'A prop sheet: the object from several angles, with any text or logo exactly right.' };
+  const sheetPrompt = (id) => { // a prompt to paste into an image model that makes the reference this checklist asks for
+    const u = subj(id), p = S.project, look = SH.cameraLines(null, p).join(' ');
+    if (u.kind === 'place') return `An empty ${u.name.replace(/^(the|a|an)\s+/i, '')}, no people. ‹Time of day and where the light comes from›. ‹Layout: what is on the left and on the right›. ‹Lived-in details: wear, clutter, signs of life›. ${look} ${p.aspectRatio} frame.`.replace(/\s+/g, ' ');
+    if (u.kind === 'prop') return `Create a prop sheet of ${u.name} on a plain white background: front, side, back and top, and a close-up of any label or logo. Material and finish: ‹…›. Exact text: "‹…›". Colors: ‹hex codes›. 16:9.`;
+    return `Create a character sheet of ${hasPic(id) ? 'the person in the reference photo' : u.name + ', ‹age, build, hair, one feature that makes them easy to recognize›'} on a plain white background. Views in one image: front full body, side profile, back, and a front close-up of the face, with a height marker beside the full body (‹height›). Callouts for the eyes, skin texture and any marks, and a color palette strip with hex codes. Wardrobe: ‹every item, with its color and material›. Photoreal, natural skin texture with visible pores, no beauty filter. 16:9.`;
+  };
+  const readyCheck = () => {
+    const ids = Object.keys(S.project.subjects).filter((id) => subj(id).named), of = (k) => ids.filter((id) => (subj(id).kind || 'person') === k), list = (xs) => xs.map((id) => subj(id).name).join(', ');
+    const people = of('person'), places = of('place'), props = of('prop'), out = [];
+    const add = (ok, label, detail, step, fix, soft) => out.push({ ok, label, detail, step, fix, soft });
+    add(SH.hasCamera(S.project), 'One camera look for the whole series', 'No camera yet, so every clip picks its own look.', 1, 'Set the look');
+    const faceless = people.filter((id) => !hasPic(id));
+    if (people.length) add(!faceless.length, 'A sheet or photo of everyone', `${SH.cap(list(faceless))} ${faceless.length > 1 ? 'have' : 'has'} no picture yet.`, 3, 'Add references');
+    const mute = people.filter((id) => !String(subj(id).voice || '').trim());
+    if (people.length) add(!mute.length, 'A voice for everyone who speaks', `No voice yet for ${list(mute)}. Anyone who speaks needs one.`, 2, 'Describe voices', true);
+    const bare = places.filter((id) => !hasPic(id));
+    add(places.length > 0 && !bare.length, 'An empty picture of every place', places.length ? `${SH.cap(list(bare))} ${bare.length > 1 ? 'have' : 'has'} no picture yet.` : 'No place in the cast yet. Add the main location.', places.length ? 3 : 2, places.length ? 'Add references' : 'Add a place');
+    const loose = props.filter((id) => !hasPic(id));
+    if (props.length) add(!loose.length, 'A sheet of every prop', `${SH.cap(list(loose))} ${loose.length > 1 ? 'have' : 'has'} no picture yet.`, 3, 'Add references');
+    return out;
+  };
   // With an AI key, the first step is a short interview: one question at a time, with a summary that fills in as you answer.
   let form = !ai, summary = null, thinking = false, round = 0; const chat = []; // round changes when the series is swapped, so a late reply about the old one is dropped
   const hasSummary = () => !!(summary && (summary.name || summary.story || summary.characters.length));
@@ -1091,17 +1118,21 @@ function seriesSetup(startAt) {
       <label class="wzl">Shape of the video</label><select id="wz-ratio">${[['9:16', 'Tall, for phones (9:16)'], ['16:9', 'Wide (16:9)'], ['1:1', 'Square (1:1)'], ['4:3', '4:3'], ['3:4', '3:4'], ['21:9', 'Cinema (21:9)']].map(([v, l]) => `<option value="${v}" ${p.aspectRatio === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="wzl">What is the story? <span class="mini">optional</span></label><textarea id="wz-story" data-rich="story" rows="7" placeholder="A few sentences: who it is about, where it happens, and what happens. Use your characters' names and they are suggested on the next step.">${esc(p.story || '')}</textarea>
       ${freshLink()}`;
-    if (at === 1) {
+    if (at === 1) return `<p class="hint">Pick one camera for the whole series. The same camera, lens, focal length and grade in every shot is what makes separate clips cut together like one film. It goes into every clip and storyboard still; you can change it later from "Camera" at the top.</p>
+      <div class="sqacts"><span class="mini">Start from:</span> ${Object.keys(CAM_PRESETS).map((k) => `<button class="btn small" data-wz="campre" data-k="${k}">${esc(CAM_PRESETS[k][0])}</button>`).join(' ')}</div>
+      <div class="camgrid">${SH.CAMERA.map(([k, label, eg]) => `<label>${esc(label)}<input type="text" data-wcam="${k}" value="${esc(cam[k] || '')}" placeholder="e.g. ${esc(eg)}"></label>`).join('')}</div>
+      <label class="wzl">Written into every prompt</label><pre class="campre" id="wz-camprev">${esc(camText())}</pre>`;
+    if (at === 2) {
       const have = new Set(Object.values(p.subjects).flatMap((u) => SH.forms(u))), sug = suggested.filter((n) => !have.has(n.toLowerCase()));
-      return `<p class="hint">Add everyone and everything that should look the same in every scene: people, places, props. Use the name you will write in your prompts.</p>
+      return `<p class="hint">Add everyone and everything that should look the same in every scene: people, places, props. Use the name you will write in your prompts. For each person who speaks, say how they sound: it goes into every clip they speak in.</p>
         ${sug.length ? `<div class="wzsug"><span class="mini">From your story:</span>${sug.map((n) => `<button class="btn small" data-wz="sug" data-n="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}
-        <div class="wzrows">${named().map((id) => { const u = subj(id); return `<div class="wzrow" data-id="${id}">${mthumb(firstMedia(id))}<input type="text" data-wn="1" value="${esc(u.name)}">${kinds(u.kind, 'data-wk="1"')}${usedIn(id) ? `<span class="mini">in ${plural(usedIn(id), 'scene')}</span>` : '<button class="x" data-wz="del" title="Remove">×</button>'}</div>`; }).join('')}
+        <div class="wzrows">${named().map((id) => { const u = subj(id); return `<div class="wzrow cast" data-id="${id}">${mthumb(firstMedia(id))}<input type="text" data-wn="1" value="${esc(u.name)}">${kinds(u.kind, 'data-wk="1"')}${u.kind === 'person' ? `<input type="text" class="wzvoice" data-wvo="1" value="${esc(u.voice || '')}" placeholder="Voice: accent, where from, age">` : '<span class="wzvoice"></span>'}${usedIn(id) ? `<span class="mini">in ${plural(usedIn(id), 'scene')}</span>` : '<button class="x" data-wz="del" title="Remove">×</button>'}</div>`; }).join('')}
         <div class="wzrow add"><span class="mthumb">+</span><input type="text" id="wz-new" placeholder="Type a name, then Enter" autocomplete="off">${kinds('person', 'id="wz-newkind"')}<button class="btn small" data-wz="add">Add</button></div></div>`;
     }
-    if (at === 2) {
+    if (at === 3) {
       const L = SH.LIMITS, n = { image: 0, video: 0, audio: 0 }; named().forEach((id) => subjMedia(id).forEach((m) => { n[med(m.id).kind]++; }));
       const card = (id) => { const u = subj(id), ms = subjMedia(id);
-        return `<div class="wzcard ${u.named ? '' : 'unnamed'}" data-id="${id}">${u.named ? `<b>${esc(u.name)}</b> <span class="mini">${esc(SH.KINDS[u.kind][0])}</span>` : `<input type="text" data-wu="1" placeholder="Who or what is this? Type a name" autocomplete="off">`}
+        return `<div class="wzcard ${u.named ? '' : 'unnamed'}" data-id="${id}">${u.named ? `<b>${esc(u.name)}</b> <span class="mini">${esc(SH.KINDS[u.kind][0])}</span>${GUIDE[u.kind] ? ` <span class="${hasPic(id) ? 'okt' : 'mini'}">${hasPic(id) ? '✓ ready' : '○ needs a picture'}</span><div class="mini wzguide">${esc(GUIDE[u.kind])} <button class="linkbtn" data-wz="copyprompt">Copy a prompt to make it</button></div>` : ''}` : `<input type="text" data-wu="1" placeholder="Who or what is this? Type a name" autocomplete="off">`}
           <div class="wzfiles">${ms.map((m) => { const x = med(m.id); return `<div class="wzfile" data-mid="${m.id}">${mthumb(x)}${x.kind === 'image' ? `<select data-wv="1" title="What this picture shows"><option value="">One view</option>${['front view', 'side view', 'back view'].map((v) => `<option ${m.where === v ? 'selected' : ''}>${v}</option>`).join('')}<option value="${esc(SHEET)}" ${m.where === SHEET ? 'selected' : ''}>A sheet with several views</option>${m.where && ![SHEET, 'front view', 'side view', 'back view'].includes(m.where) ? `<option selected>${esc(m.where)}</option>` : ''}</select>` : `<span class="mini">${x.kind}${x.duration ? ', ' + x.duration + ' s' : ''}</span>`}<button class="x" data-wz="rmfile" title="Remove this file">×</button></div>`; }).join('')}
           <button class="btn small" data-wz="files">${ms.length ? '+ Add another' : '+ Add a reference sheet or photo'}</button></div>
           ${u.named ? `<div class="picks"><span class="h">Keep</span>${SH.KEEP[u.kind].map((k) => `<button data-keep="${k}" class="${(u.keep || []).includes(k) || (!u.keep && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[0])) ? 'on' : ''}">${k}</button>`).join('')}</div>
@@ -1114,7 +1145,11 @@ function seriesSetup(startAt) {
         <div class="wzgrid">${waiting().concat(named()).map(card).join('') || '<p class="hint">No cast yet. Go back a step to add names, or drop files above.</p>'}</div>`;
     }
     const cast = named().length, withFile = named().filter((id) => subjMedia(id).length).length, story = (p.story || '').trim();
-    return `<p class="hint">${cast ? `Your cast has ${plural(cast, 'name')}; ${withFile} ${withFile === 1 ? 'has' : 'have'} a reference.` : 'No cast yet. You can add them from the panel on the right at any time.'} Nothing here is generated or charged.</p>
+    const rc = readyCheck(), left = rc.filter((r) => !r.ok && !r.soft).length;
+    return `<div class="wzready"><div class="h">Ready check ${left ? `<span class="mini">${plural(left, 'thing')} to do before generating</span>` : '<span class="okt">everything for the series is ready</span>'}</div>
+        ${rc.map((r) => `<div class="cki ${r.ok ? 'ok' : r.soft ? 'warn' : 'todo'}"><span class="ic">${r.ok ? '✓' : r.soft ? '!' : '○'}</span><span class="tx"><b>${esc(r.label)}</b>${r.ok ? '' : `<small>${esc(r.detail)}</small>`}</span><span class="fx">${r.ok ? '' : `<button class="btn small" data-wz="goto" data-step="${r.step}">${esc(r.fix)}</button>`}</span></div>`).join('')}
+        <p class="mini" style="margin:8px 0 0">Each scene then gets its own "Before you generate" checklist: timed shots, dialogue that fits, wardrobe and light for its sequence, and approved storyboard stills.</p></div>
+      <p class="hint">${cast ? `Your cast has ${plural(cast, 'name')}; ${withFile} ${withFile === 1 ? 'has' : 'have'} a reference.` : 'No cast yet. You can add them from the panel on the right at any time.'} Nothing here is generated or charged.</p>
       <div class="wzchoice">
         <button class="btn" data-wz="plan"><b>${ai && story ? 'Plan scenes from my story' : 'Start from a script'}</b><small>${ai && story ? 'The AI model proposes the scenes for episode 1. You tick what to keep.' : ai ? 'Paste a script or type an idea, and scenes are proposed for you to tick.' : 'Paste a script and it is split into scenes for you to tick.' + (story ? ' Planning from the story alone needs the AI key.' : '')}</small></button>
         <button class="btn" data-wz="write"><b>Write the scenes myself</b><small>Go to scene 1 and describe what happens. Names are recognized as you type.</small></button>
@@ -1124,7 +1159,7 @@ function seriesSetup(startAt) {
     d.className = 'wide';
     $('#dlg-in').innerHTML = `<div class="wzsteps">${STEPS.map((t, i) => `<span class="${i === at ? 'now' : i < at ? 'done' : ''}"><b>${i < at ? '✓' : i + 1}</b>${t}</span>`).join('')}</div><h2>${STEPS[at]}</h2>
       ${note ? `<div class="issues bad">${esc(note)}</div>` : ''}${body()}
-      <div class="acts">${at ? '<button class="btn" data-wz="back">Back</button>' : ''}<span class="grow"></span><button class="btn" data-x="0">${at === 3 ? 'Close' : 'Finish later'}</button>${at === 0 && !form ? `<button class="btn primary" data-wz="use" ${hasSummary() && !thinking ? '' : 'disabled'}>Use this and continue</button>` : at < 3 ? '<button class="btn primary" data-wz="next">Next</button>' : ''}</div>`;
+      <div class="acts">${at ? '<button class="btn" data-wz="back">Back</button>' : ''}<span class="grow"></span><button class="btn" data-x="0">${at === LAST ? 'Close' : 'Finish later'}</button>${at === 0 && !form ? `<button class="btn primary" data-wz="use" ${hasSummary() && !thinking ? '' : 'disabled'}>Use this and continue</button>` : at < LAST ? '<button class="btn primary" data-wz="next">Next</button>' : ''}</div>`;
     note = '';
     if (at === 0 && !form) { const m = $('#wz-msgs'); m.scrollTop = m.scrollHeight; const box = $('#wz-say'); if (box && !thinking) box.focus(); }
   };
@@ -1146,7 +1181,7 @@ function seriesSetup(startAt) {
     await api('PATCH', '/api/project', { name, aspectRatio, story }); Object.assign(S.project, { name, aspectRatio, story });
     suggested = story.trim().length > 20 ? (await api('POST', '/api/cast-names', { text: story }).catch(() => ({ names: [] }))).names : [];
   };
-  d.oninput = null;
+  d.oninput = (e) => { const k = e.target.dataset.wcam; if (!k) return; cam[k] = e.target.value; $('#wz-camprev').textContent = camText(); };
   d.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'wz-say') { e.preventDefault(); const v = e.target.value.trim(); if (v) askNext(v); return; }
     if (e.key === 'Enter' && e.target.id === 'wz-new') { e.preventDefault(); addName(e.target.value, $('#wz-newkind').value).catch(showError); } };
   d.onchange = async (e) => {
@@ -1154,6 +1189,7 @@ function seriesSetup(startAt) {
     try {
       if (t.dataset.wn) { const v = t.value.trim(); if (v && v !== subj(id).name) await api('PATCH', '/api/subjects/' + id, { name: v }); }
       else if (t.dataset.wk) await api('PATCH', '/api/subjects/' + id, { kind: t.value });
+      else if (t.dataset.wvo) { await api('PATCH', '/api/subjects/' + id, { voice: t.value }); subj(id).voice = t.value.trim(); return; }
       else if (t.dataset.wu) { if (!t.value.trim()) return; await api('POST', '/api/subjects/tag', { items: [{ subjectId: id, name: t.value }] }); }
       else if (t.dataset.wv) { const mid = t.closest('.wzfile').dataset.mid; await api('PATCH', '/api/subjects/' + id, { media: subj(id).media.map((m) => m.id === mid ? { id: m.id, where: t.value } : m) }); }
       else return;
@@ -1164,10 +1200,13 @@ function seriesSetup(startAt) {
     const pk = e.target.closest('[data-keep],[data-leave]'), b = e.target.closest('[data-wz],[data-x]'), row = e.target.closest('[data-id]'), id = row && row.dataset.id;
     try {
       if (pk && id) { pk.classList.toggle('on'); const on = (attr) => $$(`[data-${attr}].on`, row).map((x) => x.dataset[attr]); await api('PATCH', '/api/subjects/' + id, { keep: on('keep'), leave: on('leave') }); return await reload(); }
-      if (!b) return; if (b.dataset.x !== undefined) return d.close();
+      if (!b) return; if (b.dataset.x !== undefined) { if (at === 1) await saveCam(); return d.close(); }
       const a = b.dataset.wz;
-      if (a === 'next') { b.disabled = true; if (at === 0) await saveStep0(); else if (at === 1 && $('#wz-new').value.trim()) await addName($('#wz-new').value, $('#wz-newkind').value); at++; draw(); }
-      else if (a === 'back') { at--; draw(); }
+      if (a === 'next') { b.disabled = true; if (at === 0) await saveStep0(); else if (at === 1) await saveCam(); else if (at === 2 && $('#wz-new').value.trim()) await addName($('#wz-new').value, $('#wz-newkind').value); at++; draw(); }
+      else if (a === 'back') { if (at === 1) await saveCam(); at--; draw(); }
+      else if (a === 'goto') { at = Number(b.dataset.step); draw(); }
+      else if (a === 'campre') { cam = Object.assign({}, CAM_PRESETS[b.dataset.k][1]); draw(); }
+      else if (a === 'copyprompt' && id) { const text = sheetPrompt(id); try { await navigator.clipboard.writeText(text); toast('Prompt copied. Paste it into your image model, fill in the ‹marked› parts, and add the picture it makes here.'); } catch (e) { window.prompt('Copy this prompt:', text); } }
       else if (a === 'say') { const v = $('#wz-say').value.trim(); if (v) askNext(v); }
       else if (a === 'use') { b.disabled = true; await useSummary(); }
       else if (a === 'form') { form = true; draw(); }
@@ -1183,8 +1222,8 @@ function seriesSetup(startAt) {
       else if (a === 'write') { d.close(); const first = S.project.scenes[0]; if (first) select(first.id, true); }
     } catch (err) { note = err.message; draw(); }
   };
-  d.ondragover = (e) => { if (at !== 2 || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); $$('#dlg-in .over').forEach((x) => x.classList.remove('over')); const z = e.target.closest('.wzcard,.dropzone'); if (z) z.classList.add('over'); };
-  d.ondrop = (e) => { if (at !== 2 || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const c = e.target.closest('.wzcard'); upload([...e.dataTransfer.files], c ? c.dataset.id : null).catch(showError); };
+  d.ondragover = (e) => { if (at !== 3 || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); $$('#dlg-in .over').forEach((x) => x.classList.remove('over')); const z = e.target.closest('.wzcard,.dropzone'); if (z) z.classList.add('over'); };
+  d.ondrop = (e) => { if (at !== 3 || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const c = e.target.closest('.wzcard'); upload([...e.dataTransfer.files], c ? c.dataset.id : null).catch(showError); };
   d.oncancel = null;
   d.addEventListener('close', () => { d.onkeydown = d.ondragover = d.ondrop = null; store.set('setupSeen', '1'); sync().catch(showError); }, { once: true });
   flush().catch(() => {}).then(() => { draw(); d.showModal(); if (at === 0 && !form) askNext(); });
