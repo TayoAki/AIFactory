@@ -123,6 +123,7 @@ function normalize() {
   P.scenes = Array.isArray(P.scenes) ? P.scenes : []; P.rates = P.rates || { realtime: 0.08, batch: 0.05 }; P.aspectRatio = P.aspectRatio || '9:16'; P.pricingMode = P.pricingMode || 'realtime'; P.name = P.name || 'Untitled project';
   P.media = P.media || {}; P.subjects = P.subjects || {}; P.batches = P.batches || [];
   P.canvas = cleanCanvas(P.canvas);
+  P.canvases = cleanCanvases(P.canvases); // one canvas per episode: its boards as frames and its free steps
   P.logline = typeof P.logline === 'string' ? P.logline : ''; P.episodeLength = Math.max(30, Math.min(1800, Number(P.episodeLength) || 150));
   P.library = (Array.isArray(P.library) ? P.library : []).filter((id) => P.media[id]); if (P.poster && !P.media[P.poster]) P.poster = null;
   P.episodes = cleanEpisodes(P.episodes);
@@ -162,7 +163,7 @@ const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
   if ((P.library || []).includes(id) || P.poster === id || P.scenes.some((s) => s.setMedia === id || s.vo === id)) return true;
-  if (P.canvas && (P.canvas.nodes.some((n) => n.data.media === id || n.data.image === id || (n.data.history || []).includes(id)) || (P.canvas.held || []).includes(id))) return true;
+  for (const c of [P.canvas].concat(Object.values(P.canvases || {}))) if (c && (c.nodes.some((n) => n.data.media === id || n.data.image === id || (n.data.history || []).includes(id)) || (c.held || []).includes(id))) return true;
   return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id || s.takes.some((t) => t.lastFrame === id) || (s.panels || []).some((p) => p.still === id || (p.stills || []).includes(id)));
 }
 function dropMedia(id) { const m = P.media[id]; if (!m) return; if (m.file) fs.unlink(path.join(UP, path.basename(m.file)), () => {}); delete P.media[id]; }
@@ -443,8 +444,10 @@ function cleanCanvas(c) {
   const edges = (Array.isArray(c.edges) ? c.edges : []).filter((e) => e && isId(e.id) && ids.has(e.a) && ids.has(e.b) && e.a !== e.b && NODE_TYPES[byId[e.a].type].out && (NODE_TYPES[byId[e.b].type].in || []).includes(e.bp)).slice(0, 1200).map((e) => ({ id: e.id, a: e.a, b: e.b, bp: e.bp }));
   const v = c.view && typeof c.view === 'object' ? c.view : {};
   const held = [...new Set((Array.isArray(c.held) ? c.held : []).filter(isMedia))].slice(0, 300); // pictures an undo on the canvas could bring back
-  return { nodes, edges, view: { x: Math.round(num(v.x, -1e6, 1e6)), y: Math.round(num(v.y, -1e6, 1e6)), z: Math.round(num(v.z || 1, 0.15, 2.5) * 100) / 100 }, held };
+  const frames = {}; if (c.frames && typeof c.frames === 'object') for (const [sid, xy] of Object.entries(c.frames)) if (Array.isArray(xy) && (P.scenes || []).some((x) => x.id === sid)) frames[sid] = [Math.round(num(xy[0], -1e5, 1e5)), Math.round(num(xy[1], -1e5, 1e5))]; // where each board's frame sits
+  return { nodes, edges, view: { x: Math.round(num(v.x, -1e6, 1e6)), y: Math.round(num(v.y, -1e6, 1e6)), z: Math.round(num(v.z || 1, 0.15, 2.5) * 100) / 100 }, held, frames };
 }
+function cleanCanvases(cs) { const out = {}; if (cs && typeof cs === 'object') for (const [k, v] of Object.entries(cs)) if (/^\d{1,3}$/.test(k)) out[k] = cleanCanvas(v); return out; }
 // Episodes: a title, a code (101, 102…) and the script they are drafted from. Their boards are the scenes with that episode number.
 function cleanEpisodes(e) {
   const out = {}, src = e && typeof e === 'object' ? e : {};
@@ -574,7 +577,9 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.logline === 'string') P.logline = b.logline.slice(0, 600);
       if (b.episodeLength != null) P.episodeLength = Math.max(30, Math.min(1800, Number(b.episodeLength) || 150));
       if (b.poster === null || (typeof b.poster === 'string' && P.media[b.poster] && P.media[b.poster].kind === 'image')) P.poster = b.poster;
-      if (b.canvas && typeof b.canvas === 'object') { P.canvas = cleanCanvas(b.canvas); for (const id of Object.keys(P.media)) if (P.media[id].canvas && !mediaInUse(id)) dropMedia(id); }
+      if (b.canvas && typeof b.canvas === 'object') P.canvas = cleanCanvas(b.canvas);
+      if (b.canvases && typeof b.canvases === 'object') for (const [k, v] of Object.entries(b.canvases)) { if (/^\d{1,3}$/.test(k) && v && typeof v === 'object') P.canvases[k] = cleanCanvas(v); }
+      if (b.canvas || b.canvases) for (const id of Object.keys(P.media)) if (P.media[id].canvas && !mediaInUse(id)) dropMedia(id);
       if (typeof b.always === 'string') P.always = b.always.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).join('\n').slice(0, 1200); // lines added to every scene of the series // what the series is about, from the setup steps
       if (['realtime', 'batch'].includes(b.pricingMode)) P.pricingMode = b.pricingMode;
       if (['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(b.aspectRatio)) P.aspectRatio = b.aspectRatio;
