@@ -2,6 +2,26 @@
 
 Make consistent video scenes with Sand.ai's MAGI-2. Add your characters once, describe each scene in plain words, see the price, and generate.
 
+## Shows, episodes and the studio
+
+The app opens on **Home**: your shows as posters, with "Continue editing" on the last episode you worked on. The top bar shows what is left on your Sand.ai account (video) and your OpenRouter key (pictures, writing and reviews), each read at most once a minute. "Classic" (top right) keeps the older scene list, editor and storyboard.
+
+- **Add a show** from a script, an idea or blank: a title, logline, format, episode length and the look lines added to every clip. A script is split into episodes at its "EPISODE 101" headings; nothing is generated. A poster can be made with Nano Banana (about $0.04).
+- **The show page** has three tabs. **Episodes**: a card per episode with its status, storyboard and video progress, and its video cost (ready boards, or an estimate). **Cast**: characters belong to the show, and each can have several looks (for example "age 20" and "mid-20s"). "Add a character" and "+ Look" open one form: the character, the look's name, 1 to 3 photos, notes, and a four-view reference sheet made with Nano Banana (about $0.04). Natural, unretouched photos give the most natural faces. **Settings**: format, episode length, look lines, series notes and "video only from an approved storyboard".
+- **Click an episode** to open its studio.
+
+### The episode studio
+
+The show screens use their own look: a neutral dark slate that does not tint skin tones, cobalt and cyan accents, Crimson Pro titles, Commissioner for the interface and Spline Sans Mono for timecodes and costs. The fonts are served from the app itself (`public/vendor/fonts`).
+
+
+- **Centre: the boards.** One board at a time; the tabs along the top switch between them and show which are ready. Each board becomes one clip of up to 30 seconds: **6 shot slots**, then **3 character slots** (a cast look and what they wear here), a **set slot**, and the set, light and sound lines. "Draft boards from script" fills them from the episode's script (with an AI key, one call per episode, nothing generated). Older scenes can be turned into boards in one click, filled from their sequences.
+- **Left: the library.** Make a picture from a description (optionally from the board you are on), upload pictures, and drag them onto a shot or the set. The **Script** tab lists the episode's lines; drag one onto a shot and dialogue goes into its lines, anything else into what the camera sees. **Voice-over** lists V.O. lines and recordings; a recording dropped on a board plays over it in the player and the export, and is not sent to the video model.
+- **Right: the cast.** Drag a look onto a character slot, a place onto the set slot.
+- **Each shot:** type what's happening, its dialogue and any voice-over straight into the shot's card. Draw (from the board's set and characters and the shot before it, about $0.04), Approve, or click its picture to edit seconds, shot size, angle, movement, sound and on-screen text.
+- **Generate** a board once every shot is approved. By default a board sends all its pictures with the clip, at most 10 in this order: the set, the characters, then each approved shot, which is exactly MAGI-2's limit for one clip. "Start on shot 1's still" sends that one picture as the first frame instead. "Generate ready boards" does every ready board in the episode.
+- **Bottom: the player.** Plays the whole episode in order: the chosen take where there is video, and the storyboard stills with their dialogue where there is not, with any voice-over recording. Click the bar to jump; the board opens in the centre. "Animatic" plays only the storyboard stills, and "VO track" turns the voice-over recordings on or off. **Export** gives the clips as a ZIP, one joined video, or the storyboard as a PDF.
+
 ## Start it
 
 You need Node.js 18 or newer (https://nodejs.org). There is nothing to install.
@@ -35,6 +55,18 @@ To try it without spending anything, set `SAND_MOCK=1` in `.env`.
 3. **Approve.** When the faces, clothes and set are right, approve the still (keyboard: A to approve, R to redraw, arrow keys to move between panels).
 4. **The animatic.** "▶ Animatic", "▶ Play" on a row, or "Play this scene" plays the panels in order at their timings, with the dialogue as captions and, if you like, read aloud by the browser. Click the bar to jump.
 5. **Generate.** A scene with panels is sent from them: each panel becomes a timed shot in the guide's layout, and the clip is as long as its panels. With "Video only from an approved storyboard" on (the default), a scene can only be generated once every panel has an approved still. By default the clip starts on panel 1's approved still, which fixes the opening faces, clothes and set; reference photos are then not sent with that clip (Sand.ai does not take both). Untick it per scene in the panel drawer.
+
+**Rows, Grid and Canvas.** The switch at the top of the Storyboard changes the view:
+
+- **Rows**: one row per sequence, for working through panels quickly.
+- **Grid**: a storyboard sheet. Every panel with "Shot n · seconds · shot size" and its full caption (action and dialogue). It prints cleanly from the browser.
+- **Canvas**: a free-form workspace of steps wired together, like a node editor. Steps: **Prompt** (text), **Prompt list** (one prompt per line; a picture step makes one picture for each line), **Reference** (a cast member, place or prop, or an uploaded picture, with what to use from it), **Nano Banana** (makes 1 to 4 pictures from the prompts and references wired into it, about $0.04 each, and keeps the last 12 to pick from), **Describe image** (turns a picture back into words), **Compare** (two pictures on top of each other with a slider), **Storyboard shot** and **Note**.
+  - The **dock** on the left adds steps, inserts a **template** (Shot still, Character sheet, Prompt variations, Edit a still, Describe and redraw), finds a step by name or text, and lists the **cast and pictures** to drag onto the canvas (or onto a step to wire them in). Pictures dragged in from your computer become references.
+  - **Run all** (top right) runs every picture and describe step in wiring order, after showing what it will cost. **Tasks** lists what ran in this session and what it cost.
+  - The **bottom bar**: select (V) or pan (H), add a note, undo and redo, zoom, fit (F), **tidy** (T: lines each wired group up in columns) and a minimap.
+  - Wire by dragging from a right-hand dot to a left-hand dot; drop a wire on empty space for the steps that take it. Tab (or a double-click on the background) adds a step where the pointer is. Shift-click or Shift-drag selects several; Ctrl+C, X, V and D copy, cut, paste and duplicate; Ctrl+Z and Ctrl+Shift+Z undo and redo; Delete removes; a double-click on a wire removes it, and on a step's name renames it. Hover over a picture to open it full size or download it. A picture step runs any step it depends on first.
+
+The canvas and the grid are the same storyboard. A **Storyboard shot** step takes a wired picture as that shot's still ("Use wired picture") and gives its still back out as a reference for the next shot. On any panel, **Open on canvas** lays out exactly how its still is made (its references, with the previous approved frame, the prompt and the Nano Banana step) so you can change one part and run it again. The canvas is saved with the project.
 
 **Reviews.** Every finished take is checked automatically: one frame per second and the audio go to a review model (`REVIEW_MODEL`, default google/gemini-4-neon) with the prompt the take was made from. It scores the take out of 10, checks every line of dialogue, and lists problems with the second they happen (clothes that change, a room that changes, faces that look off, objects from the wrong era, music where there should be none). The score shows under the take; click it for the details. A review costs about $0.04 and needs an OpenRouter key and ffmpeg on the server. It can miss lip-sync and fast motion, so watch the take too.
 

@@ -234,9 +234,32 @@
   function boardState(scene) {
     var ps = scene.panels || []; return { panels: ps.length, approved: ps.filter(function (p) { return p.approved && p.still; }).length, stills: ps.filter(function (p) { return p.still; }).length };
   }
+  // ---------- boards: one clip each, with 6 shot slots, 3 character slots and a set slot ----------
+  function firstImage(project, sid) { var m = subjectMedia(project, sid).filter(function (x) { return (project.media[x.id] || {}).kind === 'image'; })[0]; return m ? m.id : null; }
+  function looksOf(scene, project) { // what each person wears here: a board's character outfits, else its sequence's wardrobe
+    if (scene.board) { var o = {}; (scene.chars || []).forEach(function (c) { if (c && c.sid && String(c.outfit || '').trim()) o[c.sid] = c.outfit; }); return o; }
+    var q = seqOf(scene, project); return (q && q.looks) || {};
+  }
+  // The pictures a board sends, at most 10 in this order: the set, the characters, then each approved shot.
+  function boardItems(scene, project) {
+    var subs = project.subjects || {}, media = project.media || {}, items = [], seen = {};
+    var f = function (n) { return (Math.round(n * 2) / 2).toFixed(1); };
+    function add(id, note, sid) { if (!id || seen[id] || !media[id] || !media[id].file || media[id].kind !== 'image' || items.length >= LIMITS.image) return; seen[id] = 1; items.push({ id: id, kind: 'image', label: '@Image' + (items.length + 1), owners: sid ? [{ sid: sid, where: '' }] : [], note: note }); }
+    var setSub = scene.setSid && subs[scene.setSid], setImg = scene.setMedia || (setSub ? firstImage(project, scene.setSid) : null);
+    add(setImg, 'The set' + (setSub ? ', ' + setSub.name : '') + '. Keep the layout, furniture, props and look of this place.', setSub ? scene.setSid : null);
+    (scene.chars || []).forEach(function (c) { var u = c && subs[c.sid]; if (!u) return; add(firstImage(project, c.sid), cap(u.name) + '. Keep the face, hairstyle and body proportions only; ' + (String(c.outfit || '').trim() ? 'the clothes are given in the wardrobe line.' : 'keep the clothes in the reference too.'), c.sid); });
+    var at = 0; (scene.panels || []).forEach(function (p, i) { var a = at; at += Number(p.seconds) || 0; if (p.approved && p.still) add(p.still, 'The storyboard frame for shot ' + (i + 1) + ', ' + f(a) + '\u2013' + f(at) + ' seconds. Match its framing, action, faces, clothes and set.'); });
+    return items;
+  }
   function continuityLines(scene, project, att) {
     var q = seqOf(scene, project), subs = project.subjects || {}, out = [];
-    if (q) {
+    if (scene.board) {
+      if (String(scene.bset || '').trim()) out.push('Set: ' + stop(scene.bset));
+      if (String(scene.blight || '').trim()) out.push('Time and light: ' + stop(scene.blight));
+      var bw = (scene.chars || []).filter(function (c) { return c && subs[c.sid] && String(c.outfit || '').trim(); }).map(function (c) { return cap(subs[c.sid].name) + ': ' + stop(c.outfit); });
+      if (bw.length) out.push('Wardrobe, the same in every shot. ' + bw.join(' '));
+      if (String(scene.bsound || '').trim()) out.push('Sound: ' + stop(scene.bsound));
+    } else if (q) {
       if (String(q.set || '').trim()) out.push('Set: ' + stop(q.set));
       if (String(q.life || '').trim()) out.push('Background life: ' + stop(q.life));
       if (String(q.light || '').trim()) out.push('Time and light: ' + stop(q.light));
@@ -281,9 +304,13 @@
     function add(group, key, label, ok, detail, fix, required, soft) {
       items.push({ group: group, key: key, label: label, state: ok ? 'ok' : soft ? 'warn' : 'todo', detail: ok ? '' : detail, fix: ok ? null : fix, required: !!required });
     }
-    var people = att.filter(function (id) { return subs[id].named && kindOf(id) === 'person'; });
-    var places = att.filter(function (id) { return subs[id].named && kindOf(id) === 'place'; });
-    var props = att.filter(function (id) { return subs[id].named && kindOf(id) === 'prop'; });
+    // A board is checked from its own slots (the set, the characters and their outfits, its light line); a scene from
+    // everyone and everything it names and its sequence.
+    var board = !!scene.board, chars = board ? (scene.chars || []).filter(function (c) { return c && subs[c.sid]; }) : [];
+    var people = board ? chars.map(function (c) { return c.sid; }).filter(function (id) { return subs[id].named && kindOf(id) === 'person'; }) : att.filter(function (id) { return subs[id].named && kindOf(id) === 'person'; });
+    var places = board ? (scene.setSid && subs[scene.setSid] ? [scene.setSid] : []) : att.filter(function (id) { return subs[id].named && kindOf(id) === 'place'; });
+    var props = board ? [] : att.filter(function (id) { return subs[id].named && kindOf(id) === 'prop'; });
+    var setPic = board && scene.setMedia && media[scene.setMedia] && media[scene.setMedia].file;
 
     add('Look', 'camera', 'One camera look for the whole film', hasCamera(project),
       'Set the camera, lens, focal length and grade once. Every clip and still then gets the same look, so the shots cut together.', { type: 'camera' }, true);
@@ -302,10 +329,11 @@
       add('Characters', 'people', 'A picture or sheet of everyone in it', !faceless.length,
         names(faceless, true) + (faceless.length > 1 ? ' have' : ' has') + ' no picture yet, so the face and clothes change from clip to clip.', { type: 'addphoto', sids: faceless }, true);
       // Wardrobe can be written once for a sequence, or in this scene's note for the person ("Outfit: red top").
-      var unworn = people.filter(function (id) { return !String(((q && q.looks) || {})[id] || '').trim() && !WEARS.test(String((scene.notes || {})[id] || '')); });
+      var unworn = board ? chars.filter(function (c) { return people.indexOf(c.sid) >= 0 && !String(c.outfit || '').trim(); }).map(function (c) { return c.sid; })
+        : people.filter(function (id) { return !String(((q && q.looks) || {})[id] || '').trim() && !WEARS.test(String((scene.notes || {})[id] || '')); });
       add('Characters', 'wardrobe', 'What everyone wears is written down', !unworn.length,
-        'Write what ' + names(unworn) + ' wear' + (unworn.length > 1 ? '' : 's') + (q ? ' in "' + q.name + '". It goes into every clip of the sequence.' : ': in a sequence, so every clip there gets it, or in this scene\u2019s note for them.'),
-        { type: 'seq' }, true);
+        'Write what ' + names(unworn) + ' wear' + (unworn.length > 1 ? '' : 's') + (board ? ' in their character slot on this board.' : q ? ' in "' + q.name + '". It goes into every clip of the sequence.' : ': in a sequence, so every clip there gets it, or in this scene\u2019s note for them.'),
+        { type: board ? 'board' : 'seq' }, true);
     }
     if (dl.speakers.length) {
       var mute = dl.speakers.filter(function (id) { return kindOf(id) === 'person' && !String(subs[id].voice || '').trim(); });
@@ -314,12 +342,13 @@
     }
 
     var placeless = places.filter(function (id) { return !pic(id); });
-    add('Location', 'place', 'An empty picture of the place', places.length > 0 && !placeless.length,
+    if (board && setPic) placeless = [];
+    add('Location', 'place', 'An empty picture of the place', !!setPic || (places.length > 0 && !placeless.length),
       places.length ? names(placeless, true) + (placeless.length > 1 ? ' have' : ' has') + ' no picture yet. An empty picture of the place, with no people, fixes the set and the colors.' : 'Add the place: an empty picture of the location, with no people in it, fixes the set and the colors.',
       places.length ? { type: 'addphoto', sids: placeless } : { type: 'seq' }, true);
-    add('Location', 'light', 'Time of day and light', !!(q && String(q.light || '').trim()),
-      'Say the time of day and where the light comes from, in the sequence. It keeps the light the same from clip to clip.', { type: 'seq' }, false);
-    add('Location', 'life', 'Background life', !!(q && String(q.life || '').trim()),
+    add('Location', 'light', 'Time of day and light', board ? !!String(scene.blight || '').trim() : !!(q && String(q.light || '').trim()),
+      'Say the time of day and where the light comes from' + (board ? ', on this board' : ', in the sequence') + '. It keeps the light the same from clip to clip.', { type: board ? 'board' : 'seq' }, false);
+    if (!board) add('Location', 'life', 'Background life', !!(q && String(q.life || '').trim()),
       'Say who or what moves behind the action (passers-by, traffic, other guests), or the scene feels empty.', { type: 'seq' }, false);
 
     if (props.length) {
@@ -328,10 +357,10 @@
         names(bare, true) + (bare.length > 1 ? ' have' : ' has') + ' no picture yet, so ' + (bare.length > 1 ? 'they change' : 'it changes') + ' from clip to clip or goes missing.', { type: 'addphoto', sids: bare }, true);
     }
 
-    var refs = q ? (q.refs || []).filter(function (id) { return subs[id]; }) : [];
+    var refs = q && !board ? (q.refs || []).filter(function (id) { return subs[id]; }) : [];
     if (refs.length > 1) add('Generation', 'order', 'References in order: place, people, props', refs.every(function (id, i) { return !i || rank(refs[i - 1]) <= rank(id); }),
       'Send the place first, then the people, then the props, in the same order for every clip.', { type: 'sortrefs' }, false);
-    if (startStill(scene, project) && (scene.panels || []).length > 1 && att.some(pic)) add('Generation', 'still', 'Pictures sent with the clip', false,
+    if (!board && startStill(scene, project) && (scene.panels || []).length > 1 && att.some(pic)) add('Generation', 'still', 'Pictures sent with the clip', false,
       'The clip starts on panel 1\u2019s approved still, so the reference pictures are not sent. Anyone or anything that first appears later is drawn from the text alone.', { type: 'nostill' }, false, true);
     if (project.boardFirst !== false) { var bs = boardState(scene); add('Generation', 'board', 'Storyboard stills approved', bs.panels > 0 && bs.approved === bs.panels,
       bs.panels ? bs.approved + ' of ' + bs.panels + ' panels have an approved still.' : 'Make this scene\u2019s panels and approve a still for each.', { type: 'board' }, true); }
@@ -340,7 +369,34 @@
     return { items: items, done: items.filter(function (it) { return it.state === 'ok'; }).length, missing: open.length, ready: !open.length };
   }
 
+  // A board is sent from its own slots, not from names found in its text.
+  function boardResolve(scene, project) {
+    var subs = project.subjects || {}, errors = [], warnings = [], tips = [], d = Number(scene.duration), ps = scene.panels || [];
+    var first = scene.sendMode === 'first' && ps[0] && ps[0].approved && ps[0].still && hasFile(project, ps[0].still) ? ps[0].still : null;
+    var items = first ? [] : boardItems(scene, project), mode = first ? 'frames' : items.length ? 'references' : 'text', talk = dialogueOf(scene, project);
+    items.forEach(function (it) { var o = it.owners[0], u = o && subs[o.sid]; if (u && (u.kind || 'person') === 'person' && String(u.voice || '').trim() && (talk.speakers.indexOf(o.sid) >= 0 || (talk.words && !talk.speakers.length))) it.note += ' Voice: ' + stop(u.voice); });
+    var lines = first ? ['First frame image: the approved storyboard frame for shot 1. Start exactly on it; keep its faces, clothes, set and light for the whole clip.'] : items.map(function (it) { return it.label + ': ' + it.note; });
+    var body = ps.length ? panelPrompt(scene, project) : String(scene.prompt || '');
+    var same = continuityLines(scene, project), cam = cameraLines(scene, project);
+    var prompt = (lines.length ? lines.join('\n') + '\n\n' : '') + body + (cam.length ? '\n\n[Camera and look]\n' + cam.join('\n') : '') + (same.length ? '\n\n[Visual and sound continuity]\n' + same.join('\n') : '');
+    if (!Number.isInteger(d) || d < 4 || d > 30) errors.push(ps.length ? 'The shots add up to ' + panelSeconds(scene) + ' s. A clip must be a whole number of seconds from 4 to 30.' : 'Duration must be a whole number from 4 to 30 seconds.');
+    if (!ps.length) errors.push('Add at least one shot to this board.');
+    if (ps.length > 6) errors.push('A board holds at most 6 shots; this one has ' + ps.length + '.');
+    if (prompt.length > 20000) errors.push('The prompt is over 20,000 characters.');
+    if (project.boardFirst !== false && ps.length) { var bs = boardState(scene); if (bs.approved < bs.panels) errors.push('Storyboard first: ' + bs.approved + ' of ' + bs.panels + ' shots have an approved still.'); }
+    var chars = (scene.chars || []).map(function (c) { return c && c.sid; }).filter(function (id) { return subs[id]; });
+    var named = []; ps.forEach(function (p) { spans([p.action, (p.dialogue || []).map(function (x) { return x.who + ' ' + x.line; }).join(' ')].join(' '), project).forEach(function (sp) { var u = subs[sp.sid]; if (u && (u.kind || 'person') === 'person' && chars.indexOf(sp.sid) < 0 && named.indexOf(sp.sid) < 0 && !chars.some(function (c) { return (subs[c].group || subs[c].name) === (u.group || u.name); })) named.push(sp.sid); }); });
+    if (named.length) warnings.push(named.map(function (id) { return cap(subs[id].name); }).join(', ') + (named.length > 1 ? ' are' : ' is') + ' in the shots but not in a character slot, so ' + (named.length > 1 ? 'their looks' : 'the look') + ' may drift.');
+    var bare = chars.filter(function (id) { return !firstImage(project, id); }); if (bare.length) tips.push({ type: 'addFile', sids: bare, text: bare.map(function (id) { return cap(subs[id].name); }).join(', ') + (bare.length > 1 ? ' have' : ' has') + ' no picture yet, so ' + (bare.length > 1 ? 'they are' : 'it is') + ' described in words only.' });
+    if (scene.seed !== '' && scene.seed != null && !/^\d+$/.test(String(scene.seed))) errors.push('Seed must be a whole number or empty.');
+    var tl = timeline(prompt, d); tl.issues.forEach(function (x) { warnings.push(x); });
+    var att = (scene.setSid && subs[scene.setSid] ? [scene.setSid] : []).concat(chars), cl = checklist(scene, project, att);
+    if (project.checklistFirst !== false) cl.items.forEach(function (it) { if (it.required && it.state === 'todo' && it.key !== 'board') errors.push('Checklist: ' + it.detail); });
+    cl.items.forEach(function (it) { if (it.key === 'dialogue' && it.state === 'warn') warnings.push(it.detail); });
+    return { mode: mode, prompt: prompt, media: items, errors: errors, warnings: warnings, tips: tips, fixes: [], timeline: tl, lines: lines, attached: att, firstFrame: first, lastFrame: null, continued: false, checklist: cl };
+  }
   function resolve(scene, project) {
+    if (scene.board) return boardResolve(scene, project);
     var cont = continuity(scene, project), original = scene, board = hasPanels(scene), still = startStill(scene, project);
     if (board) scene = Object.assign({}, scene, { prompt: panelPrompt(scene, project) });
     if (cont && cont.frame) scene = Object.assign({}, scene, { firstFrame: cont.frame, mode: 'frames' });
@@ -458,6 +514,6 @@
     return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame), checklist: cl };
   }
 
-  var api = { SHEET: SHEET, KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, CAMERA: CAMERA, hasCamera: hasCamera, cameraLines: cameraLines, dialogueOf: dialogueOf, checklist: checklist, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
+  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, boardItems: boardItems, looksOf: looksOf, firstImage: firstImage, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine, SHEET: SHEET, CAMERA: CAMERA, hasCamera: hasCamera, cameraLines: cameraLines, dialogueOf: dialogueOf, checklist: checklist };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);

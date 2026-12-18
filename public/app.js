@@ -84,7 +84,7 @@ function undoPrompt(s) {
 const timers = {};
 // Panel text and order are saved with the scene; which still a panel shows and its approval have their own requests.
 const panelOut = (p) => ({ id: p.id, seconds: p.seconds, size: p.size, angle: p.angle, move: p.move, action: p.action, dialogue: p.dialogue, sound: p.sound, onscreen: p.onscreen });
-const pick = (s) => ({ panels: (s.panels || []).map(panelOut), overview: s.overview || '', startOnStill: s.startOnStill !== false, name: s.name, episode: s.episode, duration: s.duration, mode: s.mode, prompt: s.prompt, voiceover: s.voiceover, firstFrame: s.firstFrame, lastFrame: s.lastFrame, refs: s.refs, notes: s.notes, exclude: s.exclude, asked: s.asked, continueFrom: s.continueFrom, look: s.look, audio: s.audio, enhance: s.enhance, seed: s.seed, chosen: s.chosen });
+const pick = (s) => ({ board: !!s.board, chars: s.chars || [], setSid: s.setSid || null, setMedia: s.setMedia || null, bset: s.bset || '', blight: s.blight || '', bsound: s.bsound || '', sendMode: s.sendMode || 'refs', vo: s.vo || null, panels: (s.panels || []).map(panelOut), overview: s.overview || '', startOnStill: s.startOnStill !== false, name: s.name, episode: s.episode, duration: s.duration, mode: s.mode, prompt: s.prompt, voiceover: s.voiceover, firstFrame: s.firstFrame, lastFrame: s.lastFrame, refs: s.refs, notes: s.notes, exclude: s.exclude, asked: s.asked, continueFrom: s.continueFrom, look: s.look, audio: s.audio, enhance: s.enhance, seed: s.seed, chosen: s.chosen });
 function patchScene(s, fields) {
   // The clip length follows the prompt's timeline, so the two cannot drift apart while you write.
   if (fields && 'prompt' in fields) {
@@ -1286,5 +1286,5 @@ async function poll() {
   totals();
 }
 if (store.get('adv') === '1') { document.body.classList.add('adv'); $('#advtoggle').classList.add('on'); $('#advtoggle').textContent = 'Advanced: on'; }
-sync().then(() => { if (projectEmpty() && store.get('setupSeen') !== '1') seriesSetup(0); }).catch(showError); // a brand-new series starts with the setup steps
+sync().then(() => { if (typeof sxRoute === 'function') sxRoute(); }).catch(showError); // the show-first screens decide what opens first
 setInterval(() => poll().catch(() => {}), 3000);
