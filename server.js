@@ -162,7 +162,7 @@ const sceneById = (id) => P.scenes.find((s) => s.id === id);
 function findTake(id) { for (const s of P.scenes) for (const t of s.takes) if (t.id === id) return { s, t }; return null; }
 function mediaInUse(id) {
   if ((P.library || []).includes(id) || P.poster === id || P.scenes.some((s) => s.setMedia === id || s.vo === id)) return true;
-  if (P.canvas && P.canvas.nodes.some((n) => n.data.media === id || n.data.image === id || (n.data.history || []).includes(id))) return true;
+  if (P.canvas && (P.canvas.nodes.some((n) => n.data.media === id || n.data.image === id || (n.data.history || []).includes(id)) || (P.canvas.held || []).includes(id))) return true;
   return Object.values(P.subjects).some((s) => s.media.some((m) => m.id === id)) || P.scenes.some((s) => s.firstFrame === id || s.lastFrame === id || s.takes.some((t) => t.lastFrame === id) || (s.panels || []).some((p) => p.still === id || (p.stills || []).includes(id)));
 }
 function dropMedia(id) { const m = P.media[id]; if (!m) return; if (m.file) fs.unlink(path.join(UP, path.basename(m.file)), () => {}); delete P.media[id]; }
@@ -426,22 +426,24 @@ async function zipTo(res, entries) {
 }
 // The canvas: free-form nodes wired together (prompts, references, image steps, descriptions, storyboard panels,
 // notes). Only known node types, ports and fields are kept; media must exist.
-const NODE_TYPES = { prompt: { out: 'text' }, ref: { out: 'image' }, image: { in: ['prompt', 'refs'], out: 'image' }, describe: { in: ['image'], out: 'text' }, panel: { in: ['image'], out: 'image' }, note: {} };
+const NODE_TYPES = { prompt: { out: 'text' }, list: { out: 'text' }, ref: { out: 'image' }, image: { in: ['prompt', 'refs'], out: 'image' }, describe: { in: ['image'], out: 'text' }, compare: { in: ['a', 'b'] }, panel: { in: ['image'], out: 'image' }, note: {} };
 function cleanCanvas(c) {
   c = c && typeof c === 'object' ? c : {}; const text = (x, n) => (typeof x === 'string' ? x : '').slice(0, n), num = (x, lo, hi) => Math.max(lo, Math.min(hi, Number(x) || 0)), isId = (x) => typeof x === 'string' && /^[\w-]{1,40}$/.test(x);
   const isMedia = (id) => typeof id === 'string' && P.media && P.media[id] && P.media[id].kind === 'image';
   const nodes = (Array.isArray(c.nodes) ? c.nodes : []).filter((n) => n && isId(n.id) && NODE_TYPES[n.type]).slice(0, 400).map((n) => {
     const d = n.data && typeof n.data === 'object' ? n.data : {}, o = { id: n.id, type: n.type, x: Math.round(num(n.x, -1e5, 1e5)), y: Math.round(num(n.y, -1e5, 1e5)), title: text(n.title, 80), data: {} };
-    if (n.type === 'prompt' || n.type === 'note' || n.type === 'describe') o.data.text = text(d.text, 8000);
+    if (n.type === 'prompt' || n.type === 'note' || n.type === 'describe' || n.type === 'list') o.data.text = text(d.text, 8000);
+    if (n.type === 'compare') o.data.pos = Math.round(num(d.pos == null ? 50 : d.pos, 0, 100));
     if (n.type === 'ref') { if (d.sid && P.subjects[d.sid]) o.data.sid = d.sid; if (isMedia(d.media)) o.data.media = d.media; o.data.use = text(d.use, 600); }
-    if (n.type === 'image') { o.data.aspect = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(d.aspect) ? d.aspect : ''; o.data.history = (Array.isArray(d.history) ? d.history : []).filter(isMedia).slice(-12); if (isMedia(d.image)) o.data.image = d.image; }
+    if (n.type === 'image') { o.data.aspect = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].includes(d.aspect) ? d.aspect : ''; o.data.history = (Array.isArray(d.history) ? d.history : []).filter(isMedia).slice(-12); if (isMedia(d.image)) o.data.image = d.image; o.data.n = Math.round(num(d.n || 1, 1, 4)); }
     if (n.type === 'panel') { if (isId(d.sid)) o.data.sid = d.sid; if (isId(d.pid)) o.data.pid = d.pid; }
     if (n.type === 'note') { o.data.w = Math.round(num(d.w || 240, 140, 900)); o.data.h = Math.round(num(d.h || 140, 80, 900)); }
     return o; });
   const ids = new Set(nodes.map((n) => n.id)), byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
   const edges = (Array.isArray(c.edges) ? c.edges : []).filter((e) => e && isId(e.id) && ids.has(e.a) && ids.has(e.b) && e.a !== e.b && NODE_TYPES[byId[e.a].type].out && (NODE_TYPES[byId[e.b].type].in || []).includes(e.bp)).slice(0, 1200).map((e) => ({ id: e.id, a: e.a, b: e.b, bp: e.bp }));
   const v = c.view && typeof c.view === 'object' ? c.view : {};
-  return { nodes, edges, view: { x: Math.round(num(v.x, -1e6, 1e6)), y: Math.round(num(v.y, -1e6, 1e6)), z: Math.round(num(v.z || 1, 0.15, 2.5) * 100) / 100 } };
+  const held = [...new Set((Array.isArray(c.held) ? c.held : []).filter(isMedia))].slice(0, 300); // pictures an undo on the canvas could bring back
+  return { nodes, edges, view: { x: Math.round(num(v.x, -1e6, 1e6)), y: Math.round(num(v.y, -1e6, 1e6)), z: Math.round(num(v.z || 1, 0.15, 2.5) * 100) / 100 }, held };
 }
 // Episodes: a title, a code (101, 102…) and the script they are drafted from. Their boards are the scenes with that episode number.
 function cleanEpisodes(e) {
