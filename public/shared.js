@@ -5,6 +5,7 @@
   'use strict';
   var TAG_RE = /@([A-Za-z0-9_]+)/g;
   var LIMITS = { image: 10, video: 5, audio: 5, total: 20, mediaSeconds: 30 };
+  var SHEET = 'a sheet showing several views; use the design only, not the layout'; // how a multi-view reference is labeled
   var KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio' };
   // What a reference is, and the note the app writes for it unless you change it.
   var KINDS = { person: ['Person', 'Keep the face, hairstyle, clothing and body proportions. Leave out the pose, background and layout.'], place: ['Place', 'Keep the layout and furniture.'], prop: ['Prop', 'Keep its shape, color and markings.'],
@@ -457,6 +458,6 @@
     return { mode: mode, prompt: prompt, media: sl.items, errors: errors, warnings: warnings, tips: tips, fixes: fixes, timeline: tl, lines: lines, attached: att, firstFrame: scene.firstFrame || null, lastFrame: scene.lastFrame || null, continued: !!(cont && cont.frame), checklist: cl };
   }
 
-  var api = { KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, CAMERA: CAMERA, hasCamera: hasCamera, cameraLines: cameraLines, dialogueOf: dialogueOf, checklist: checklist, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
+  var api = { SHEET: SHEET, KEEP: KEEP, LEAVE: LEAVE, composeNote: composeNote, LOOK: LOOK, lookLines: lookLines, CAMERA: CAMERA, hasCamera: hasCamera, cameraLines: cameraLines, dialogueOf: dialogueOf, checklist: checklist, continuity: continuity, splitShots: splitShots, joinShots: joinShots, KINDS: KINDS, forms: forms, spans: spans, questions: questions, unknownNames: unknownNames, slug: slug, cap: cap, tagMap: tagMap, mentions: mentions, attached: attached, sendList: sendList, subjectMedia: subjectMedia, modeOf: modeOf, timeline: timeline, resolve: resolve, LIMITS: LIMITS, seqOf: seqOf, continuityLines: continuityLines, hasPanels: hasPanels, panelSeconds: panelSeconds, panelPrompt: panelPrompt, startStill: startStill, boardState: boardState, sayLine: sayLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SH = api;
 })(this);

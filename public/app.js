@@ -326,7 +326,7 @@ function ckFix(it) {
   if (f.type === 'camera') return b('ck-camera', 'Set the camera');
   if (f.type === 'refine') return b('refine', '✨ Refine into timed shots') + b('board', 'Storyboard it');
   if (f.type === 'duration') return b('ck-dur', `Make the clip ${f.value} s`, `data-v="${f.value}"`);
-  if (f.type === 'addphoto') return f.sids.map((id) => b('addphoto', `Add a picture of ${subj(id).name}`, `data-sid="${id}"`)).join('');
+  if (f.type === 'addphoto') return f.sids.map((id) => b('addphoto', `Add a picture of ${subj(id).name}`, `data-sid="${id}"`) + (S.config.stills && canSheet(id) ? b('ck-sheet', `Make one · about ${money(STILL_COST)}`, `data-sid="${id}" title="Makes a ${SHEET_KIND[subj(id).kind || 'person']} of ${esc(subj(id).name)} with the image model"`) : '')).join('');
   if (f.type === 'voice') return f.sids.map((id) => b('ck-voice', `Describe ${subj(id).name}'s voice`, `data-sid="${id}"`)).join('');
   if (f.type === 'seq') return b('seq', cur() && cur().sequence ? 'Open the sequence' : 'Put it in a sequence');
   if (f.type === 'sortrefs') return b('ck-sort', 'Put them in order');
@@ -350,6 +350,17 @@ const CAM_PRESETS = {
   nineties: ['1990s 35 mm film', { body: 'Arriflex 535 on 35 mm film', lens: 'Zeiss Super Speed lenses', focal: '35 mm', depth: 'Shallow depth of field', texture: 'Fine film grain, soft halation around lights', grade: 'Muted color, warm practical light, cool blue-green shadows' }],
   phone: ['Phone (UGC) look', { body: 'Modern smartphone main camera', lens: 'Built-in wide lens', focal: '24 mm', depth: 'Deep focus, everything sharp', texture: 'Light phone sharpening, slight noise in the shadows', grade: 'Natural, slightly cool phone color' }],
 };
+// ---------- references made in the app, by the image model that draws the storyboard stills ----------
+const SHEET_KIND = { person: 'character sheet', place: 'empty picture of the place', prop: 'prop sheet' };
+const DESC_HINT = { person: 'Who they are and what they wear, e.g. early 20s, slim, long braids, fitted red top, jeans, gold hoop earrings', place: 'The place and its light, e.g. small 1990s condo living room at night, lamps on, couch in the middle, front door on the left', prop: 'What it is and is made of, and any text on it, e.g. dented steel thermos, faded red tartan, no logo' };
+const canSheet = (id) => ['person', 'place', 'prop'].includes(subj(id).kind || 'person');
+async function makeSheetFor(sid) {
+  const u = subj(sid), kind = u.kind || 'person';
+  if (!subjMedia(sid).some((m) => med(m.id).kind === 'image' && !med(m.id).sheetOf) && !String(u.desc || '').trim()) { const e = new Error(`Describe ${u.name} first, or add a photo to draw the ${SHEET_KIND[kind]} from.`); e.needsDesc = true; throw e; }
+  await flush(); const r = await api('POST', `/api/subjects/${sid}/sheet`);
+  toast(`Made a ${SHEET_KIND[kind]} for ${u.name}${r.cost ? ' (' + money(r.cost) + ')' : ''}. Check it, and make another if it is not right.`, null, null, 8000);
+  return r;
+}
 function cameraBtn() { const on = SH.hasCamera(S.project); $('#camerabtn').classList.toggle('on', on); $('#camerabtn').textContent = on ? 'Camera ✓' : 'Camera'; }
 async function openCamera() {
   const d = $('#dlg'); try { await flush(); } catch (e) { return showError(e); }
@@ -508,6 +519,7 @@ $('#editor').addEventListener('click', async (e) => {
     else if (a === 'bringback') patchScene(s, { exclude: s.exclude.filter((x) => x !== sid) });
     else if (a === 'addphoto') chooseFiles(ANY, true, (fs) => addFilesTo(sid, fs));
     else if (a === 'ck-camera') openCamera();
+    else if (a === 'ck-sheet') { b.disabled = true; b.textContent = 'Making…'; try { await makeSheetFor(sid); await softSync(); } catch (err) { if (err.needsDesc) openLibrary(err.message, sid); else throw err; } finally { b.disabled = false; } }
     else if (a === 'ck-dur') { const v = Number(b.dataset.v); patchScene(s, { duration: v }); $('#editor [data-f=duration]').value = v; }
     else if (a === 'ck-voice') { openLibrary(`Describe how ${subj(sid).name} sounds in the Voice box: accent, where they are from, age.`, sid); setTimeout(() => { const f = $(`#lib .card[data-id="${sid}"] [data-lf=voice]`); if (f) f.focus(); }, 300); }
     else if (a === 'ck-sort') { const q = SH.seqOf(s, S.project), rank = (id) => ({ place: 0, person: 1, prop: 2 })[subj(id).kind] ?? 3; const r = await api('PATCH', '/api/sequences/' + s.sequence, { refs: q.refs.slice().sort((x, y) => rank(x) - rank(y)) }); S.project.sequences[s.sequence] = r.sequence; S.project.scenes.forEach(updateRow); edDerived(true); }
@@ -709,13 +721,14 @@ function renderLib(focus) {
     return `<div class="card ${u.named ? '' : 'unnamed'}" data-id="${id}">
       <label style="margin-top:0">Name${u.named ? '' : ' <b class="warnt">(required)</b>'}</label><input type="text" data-lf="name" value="${esc(u.name)}" placeholder="How prompts should call it, e.g. Maggie">
       <label>Also called (separate with commas)</label><input type="text" data-lf="aliases" value="${esc(u.aliases || '')}" placeholder="e.g. her cousin, May">
-      ${u.kind === 'person' ? `<label>Voice <span class="mini">accent, where they're from, age; added to every clip they speak in</span></label><input type="text" data-lf="voice" value="${esc(u.voice || '')}" placeholder="e.g. young woman from Atlanta, Georgia, Atlanta accent, quick and confident">` : ''}
+      ${u.kind === 'person' ? `<label>Voice <span class="mini">(accent, where they're from, age; added to every clip they speak in)</span></label><input type="text" data-lf="voice" value="${esc(u.voice || '')}" placeholder="e.g. young woman from Atlanta, Georgia, Atlanta accent, quick and confident">` : ''}
+      ${canSheet(id) ? `<label>Describe it <span class="mini">(used to make its ${SHEET_KIND[u.kind || 'person']})</span></label><textarea data-lf="desc" rows="2" placeholder="${esc(DESC_HINT[u.kind || 'person'])}">${esc(u.desc || '')}</textarea>` : ''}
       <label>What to keep, and what to leave out</label><input type="text" data-lf="note" value="${esc(u.note)}" placeholder="${esc(SH.KINDS[u.kind][1])}">
       <div class="picks"><span class="h">Keep</span>${SH.KEEP[u.kind].map((k) => `<button data-keep="${k}" class="${(u.keep || []).includes(k) || (!u.keep && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[0])) ? 'on' : ''}">${k}</button>`).join('')}</div>
       <div class="picks"><span class="h">Leave out</span>${SH.LEAVE[u.kind].map((k) => `<button data-leave="${k}" class="${(u.leave || []).includes(k) || (!u.leave && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[1] || '')) ? 'on' : ''}">${k}</button>`).join('')}</div>
       <label>Files${u.media.length > 1 ? ' (say which view each one is)' : ''}</label>${media || '<div class="mini">No file yet, so scenes describe this in words only.</div>'}
       <div class="ready"><span class="${u.media.length ? 'y' : ''}">${u.media.length ? '✓' : '○'} has a file</span><span class="${/keep/i.test(u.note || '') ? 'y' : ''}">${/keep/i.test(u.note || '') ? '✓' : '○'} says what to keep</span><span class="${/leave out|can change|not the/i.test(u.note || '') ? 'y' : ''}">${/leave out|can change|not the/i.test(u.note || '') ? '✓' : '○'} says what to leave out</span>${u.media.length > 1 ? `<span class="${u.media.every((m) => m.where) ? 'y' : ''}">${u.media.every((m) => m.where) ? '✓' : '○'} each view labeled</span>` : ''}</div>
-      <div class="foot"><span><button class="btn small" data-lact="addfiles">+ Add files</button> <button class="btn small" data-lact="share" title="For one picture with two people in it">+ Shared picture</button></span><span>${n ? 'In ' + plural(n, 'scene') : 'Not used yet'} <button class="btn small" data-lact="del">Delete</button></span></div></div>`;
+      <div class="foot"><span><button class="btn small" data-lact="addfiles">+ Add files</button> <button class="btn small" data-lact="share" title="For one picture with two people in it">+ Shared picture</button>${canSheet(id) && S.config.stills ? ` <button class="btn small" data-lact="makesheet" title="Draws it from its photos, or from the description above">Make a ${SHEET_KIND[u.kind || 'person']} · about ${money(STILL_COST)}</button>` : ''}</span><span>${n ? 'In ' + plural(n, 'scene') : 'Not used yet'} <button class="btn small" data-lact="del">Delete</button></span></div></div>`;
   }).join('') || '<p class="hint">Nothing here yet.</p>';
 }
 let libFocus = null;
@@ -744,6 +757,7 @@ $('#lib').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-lact]'), c = e.target.closest('.card'); if (!b || !c) return; const id = c.dataset.id, u = subj(id), a = b.dataset.lact;
   try {
     if (a === 'addfiles') chooseFiles(ANY, true, async (fs) => { try { for (const f of fs) await uploadFile(f, { subject: id }); } catch (err) { libError(err); } await sync(true); renderLib(libFocus); });
+    else if (a === 'makesheet') { const ta = c.querySelector('[data-lf=desc]'); if (ta && ta.value.trim() !== String(u.desc || '').trim()) { await api('PATCH', '/api/subjects/' + id, { desc: ta.value }); u.desc = ta.value.trim(); } b.disabled = true; b.textContent = 'Making…'; try { await makeSheetFor(id); } finally { await sync(true); renderLib(libFocus); } }
     else if (a === 'rmmedia') { const mid = b.closest('.mrow').dataset.mid; await api('PATCH', '/api/subjects/' + id, { media: u.media.filter((m) => m.id !== mid) }); await sync(true); renderLib(libFocus); }
     else if (a === 'del') { const n = usedIn(id); if (n && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `In ${plural(n, 'scene')}. Delete?`; return; } await api('DELETE', '/api/subjects/' + id); await sync(true); renderLib(libFocus); }
     else if (a === 'share') {
@@ -1049,11 +1063,11 @@ async function openProjects() {
 $('#projects').onclick = openProjects;
 
 // ---------- series setup: the same things as the main screen, one step at a time ----------
-const SHEET = 'a sheet showing several views; use the design only, not the layout';
+const SHEET = SH.SHEET;
 function projectEmpty() { const p = S.project; return !Object.keys(p.subjects).length && !p.scenes.some((s) => String(s.prompt || '').trim() || s.takes.length); }
 function seriesSetup(startAt) {
   const d = $('#dlg'), STEPS = ['Your series', 'The look', 'Your cast', 'Reference sheets', 'First episode'], LAST = STEPS.length - 1, ai = S.config.refineEngine === 'ai';
-  let at = startAt || 0, suggested = [], note = '', fresh = false, cam = Object.assign({}, S.project.camera || {});
+  let at = startAt || 0, suggested = [], note = '', fresh = false, cam = Object.assign({}, S.project.camera || {}); const busy = new Set(); // references being made
   // The checklist's project-wide items, walked through here so a new series starts ready: one camera look (step 1),
   // a voice for everyone who speaks (step 2), a sheet or empty picture of every person, place and prop (step 3).
   const camText = () => { const l = SH.cameraLines(null, { camera: cam }); return l.length ? l.join('\n') : 'Nothing yet. Fill in a box or start from one of the looks above.'; };
@@ -1132,7 +1146,9 @@ function seriesSetup(startAt) {
     if (at === 3) {
       const L = SH.LIMITS, n = { image: 0, video: 0, audio: 0 }; named().forEach((id) => subjMedia(id).forEach((m) => { n[med(m.id).kind]++; }));
       const card = (id) => { const u = subj(id), ms = subjMedia(id);
-        return `<div class="wzcard ${u.named ? '' : 'unnamed'}" data-id="${id}">${u.named ? `<b>${esc(u.name)}</b> <span class="mini">${esc(SH.KINDS[u.kind][0])}</span>${GUIDE[u.kind] ? ` <span class="${hasPic(id) ? 'okt' : 'mini'}">${hasPic(id) ? '✓ ready' : '○ needs a picture'}</span><div class="mini wzguide">${esc(GUIDE[u.kind])} <button class="linkbtn" data-wz="copyprompt">Copy a prompt to make it</button></div>` : ''}` : `<input type="text" data-wu="1" placeholder="Who or what is this? Type a name" autocomplete="off">`}
+        return `<div class="wzcard ${u.named ? '' : 'unnamed'}" data-id="${id}">${u.named ? `<b>${esc(u.name)}</b> <span class="mini">${esc(SH.KINDS[u.kind][0])}</span>${GUIDE[u.kind] ? ` <span class="${hasPic(id) ? 'okt' : 'mini'}">${hasPic(id) ? '✓ ready' : '○ needs a picture'}</span><div class="mini wzguide">${esc(GUIDE[u.kind])}</div>
+            <textarea class="wzdesc" data-wdesc="1" rows="2" placeholder="${esc(DESC_HINT[u.kind])}">${esc(u.desc || '')}</textarea>
+            <div class="wzmake"><button class="btn small ${hasPic(id) ? '' : 'primary'}" data-wz="makesheet" ${S.config.stills && !busy.has(id) ? '' : 'disabled'} title="${S.config.stills ? `Draws it from its photos, or from the description above, with the image model` : 'Making it here needs an OpenRouter key (OPENROUTER_API_KEY)'}">${busy.has(id) ? 'Making…' : `${hasPic(id) ? 'Make another' : 'Make it here'} · about ${money(STILL_COST)}`}</button> <button class="linkbtn" data-wz="copyprompt">or copy a prompt for another tool</button></div>` : ''}` : `<input type="text" data-wu="1" placeholder="Who or what is this? Type a name" autocomplete="off">`}
           <div class="wzfiles">${ms.map((m) => { const x = med(m.id); return `<div class="wzfile" data-mid="${m.id}">${mthumb(x)}${x.kind === 'image' ? `<select data-wv="1" title="What this picture shows"><option value="">One view</option>${['front view', 'side view', 'back view'].map((v) => `<option ${m.where === v ? 'selected' : ''}>${v}</option>`).join('')}<option value="${esc(SHEET)}" ${m.where === SHEET ? 'selected' : ''}>A sheet with several views</option>${m.where && ![SHEET, 'front view', 'side view', 'back view'].includes(m.where) ? `<option selected>${esc(m.where)}</option>` : ''}</select>` : `<span class="mini">${x.kind}${x.duration ? ', ' + x.duration + ' s' : ''}</span>`}<button class="x" data-wz="rmfile" title="Remove this file">×</button></div>`; }).join('')}
           <button class="btn small" data-wz="files">${ms.length ? '+ Add another' : '+ Add a reference sheet or photo'}</button></div>
           ${u.named ? `<div class="picks"><span class="h">Keep</span>${SH.KEEP[u.kind].map((k) => `<button data-keep="${k}" class="${(u.keep || []).includes(k) || (!u.keep && new RegExp('\\b' + k + '\\b', 'i').test((u.note || '').split(/Leave out/i)[0])) ? 'on' : ''}">${k}</button>`).join('')}</div>
@@ -1190,6 +1206,7 @@ function seriesSetup(startAt) {
       if (t.dataset.wn) { const v = t.value.trim(); if (v && v !== subj(id).name) await api('PATCH', '/api/subjects/' + id, { name: v }); }
       else if (t.dataset.wk) await api('PATCH', '/api/subjects/' + id, { kind: t.value });
       else if (t.dataset.wvo) { await api('PATCH', '/api/subjects/' + id, { voice: t.value }); subj(id).voice = t.value.trim(); return; }
+      else if (t.dataset.wdesc) { await api('PATCH', '/api/subjects/' + id, { desc: t.value }); subj(id).desc = t.value.trim(); return; }
       else if (t.dataset.wu) { if (!t.value.trim()) return; await api('POST', '/api/subjects/tag', { items: [{ subjectId: id, name: t.value }] }); }
       else if (t.dataset.wv) { const mid = t.closest('.wzfile').dataset.mid; await api('PATCH', '/api/subjects/' + id, { media: subj(id).media.map((m) => m.id === mid ? { id: m.id, where: t.value } : m) }); }
       else return;
@@ -1206,6 +1223,11 @@ function seriesSetup(startAt) {
       else if (a === 'back') { if (at === 1) await saveCam(); at--; draw(); }
       else if (a === 'goto') { at = Number(b.dataset.step); draw(); }
       else if (a === 'campre') { cam = Object.assign({}, CAM_PRESETS[b.dataset.k][1]); draw(); }
+      else if (a === 'makesheet' && id) {
+        const ta = row.querySelector('[data-wdesc]'); if (ta && ta.value.trim() !== String(subj(id).desc || '').trim()) { await api('PATCH', '/api/subjects/' + id, { desc: ta.value }); subj(id).desc = ta.value.trim(); }
+        busy.add(id); draw();
+        try { await makeSheetFor(id); } catch (err) { note = err.message; } finally { busy.delete(id); await reload(); }
+      }
       else if (a === 'copyprompt' && id) { const text = sheetPrompt(id); try { await navigator.clipboard.writeText(text); toast('Prompt copied. Paste it into your image model, fill in the ‹marked› parts, and add the picture it makes here.'); } catch (e) { window.prompt('Copy this prompt:', text); } }
       else if (a === 'say') { const v = $('#wz-say').value.trim(); if (v) askNext(v); }
       else if (a === 'use') { b.disabled = true; await useSummary(); }

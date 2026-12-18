@@ -50,6 +50,14 @@ Every scene has a "Before you generate" panel above its text. It checks the scen
 - **Props.** A picture or sheet of every prop the scene names.
 - **Generation.** References in the order place, people, props; a warning when a clip that starts on panel 1's still will not send the reference pictures; and the storyboard approvals.
 
+**Making the pictures in the app.** A missing picture of a person, place or prop can be made right there: "Make one" in the checklist, "Make it here" on the setup cards, or "Make a character sheet" (empty picture of the place, prop sheet) on the card under "Edit details". It uses the image model that draws the storyboard stills (about $0.07 each, through OpenRouter):
+
+- **A person:** a character sheet on white, with front, side and back views, a face close-up and a height ruler, in the same clothes throughout.
+- **A place:** one empty frame of the location in the film's shape and in the series camera look: no people, lived in.
+- **A prop:** a sheet with front, side, back and top views, plus a close-up of any label.
+
+It draws from the card's photos when it has them (keeping the face, layout or design) and otherwise from its "Describe it" box: who they are and what they wear, the place and its light, or what the object is and any text on it. The new picture goes first on the card, so it is the one sent first; earlier pictures stay until you remove them, and "Make another" starts again from the photos.
+
 Items marked NEEDED stop the Generate button until they are done; the rest are advice. To generate anyway, untick "Only generate when everything needed is done" at the bottom of the panel.
 
 ## Sequences: keeping clips consistent
@@ -85,7 +93,7 @@ One project is open at a time. Starting or opening another puts the current one 
 1. **Your series.** With an AI key set, this is a short interview: it asks one question at a time (what it is about, the lead, the others, the places, the format, the style, how episode 1 opens) and a summary fills in beside it. Say "you decide" to let it choose, and press "Use this and continue" when it looks right; nothing is saved before that. Without a key, or if you prefer, it is a short form: the name, the shape of the video, and a few sentences about the story.
 2. **The look.** One camera for the whole series: camera, lens, focal length, depth of field, texture and color grade, or start from a cinema, 1990s film or phone look. A preview shows the lines every clip and still will get. "Camera" at the top changes it later.
 3. **Your cast.** People, places and props by name. Names that recur in your story are offered as suggestions. Each person has a Voice box (accent, where they are from, age), which goes into every clip they speak in.
-4. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out. Each card says what makes a good reference: a character sheet (front, side, back, a face close-up and height), an empty picture of a place (no people), a prop sheet from several angles. It shows a tick once it has one, and "Copy a prompt to make it" copies a prompt for your image model, with the series look written in.
+4. **Reference sheets.** Drop all your files at once: a file named after a character (`maya_front.png`) goes to that character, and the rest ask for a name. Say which view each picture shows, or that it is a sheet with several views, and tick what to keep and leave out. Each card says what makes a good reference: a character sheet (front, side, back, a face close-up and height), an empty picture of a place (no people), a prop sheet from several angles. It shows a tick once it has one. "Make it here" draws it with the image model from the card's photos or from what you type in its box, and "or copy a prompt for another tool" copies a prompt with the series look written in.
 5. **First episode.** A ready check first: the look, a picture of everyone and everything, and a voice for everyone who speaks, each with a button back to the step that fixes it. Then plan scenes from your story or a script, or go straight to writing scene 1.
 
 Everything is saved as you go, so you can stop at any step. Nothing is generated or charged.

@@ -151,11 +151,52 @@ async function makeStill(scene, panel, project, files) {
   for (const id of refs.ids) { const m = SH.subjectMedia(project, id).find((x) => project.media[x.id].kind === 'image'); const md = project.media[m.id]; content.push(await imagePart(path.join(files.UP, md.file), md.mime)); }
   if (refs.prev) { const md = project.media[refs.prev]; content.push(await imagePart(path.join(files.UP, md.file), md.mime)); }
   const { message, cost } = await router({ model: STILL_MODEL(), modalities: ['image', 'text'], image_config: { aspect_ratio: project.aspectRatio }, messages: [{ role: 'user', content }] }, 'still frame');
+  return Object.assign(pictureFrom(message), { cost, refs: refs.ids.map((id) => project.subjects[id].name).concat(refs.prev ? ['previous frame'] : []) });
+}
+function pictureFrom(message) { // the image an OpenRouter image model sent back
   const url = message.images && message.images[0] && message.images[0].image_url && message.images[0].image_url.url;
   const m = url && /^data:(image\/[a-z+]+);base64,(.+)$/s.exec(url);
   if (!m) throw new Error('The image model sent no picture back.' + (message.content ? ' It said: ' + String(message.content).slice(0, 200) : ''));
-  const ext = m[1] === 'image/png' ? '.png' : m[1] === 'image/webp' ? '.webp' : '.jpg', buf = Buffer.from(m[2], 'base64');
-  return { buf, ext, mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg', cost, refs: refs.ids.map((id) => project.subjects[id].name).concat(refs.prev ? ['previous frame'] : []) };
+  const ext = m[1] === 'image/png' ? '.png' : m[1] === 'image/webp' ? '.webp' : '.jpg';
+  return { buf: Buffer.from(m[2], 'base64'), ext, mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg' };
+}
+
+// ---------- reference sheets ----------
+// The checklist's references, made in the app: a character sheet, an empty picture of a place, or a prop sheet. It is
+// drawn from the subject's own photos when it has them (earlier sheets are left out, so a redo starts from the photos),
+// and from its description otherwise. A place is a frame in the film's shape and look; sheets are 16:9 on white.
+function sheetPrompt(u, project, refs) {
+  const kind = u.kind || 'person', desc = String(u.desc || '').trim(), s = refs > 1 ? 's' : '';
+  if (kind === 'place') return [
+    `One photoreal frame of ${u.name}, completely empty: no people and no animals. A ${project.aspectRatio} still from a film, with no text, captions, labels or borders.`,
+    desc ? 'The place: ' + desc : '',
+    refs ? `Keep the layout, furniture, materials and colors of the place in the reference image${s}, and leave out any people in it.` : '',
+    'Make it feel lived in: wear, small clutter and signs of everyday life, not a clean showroom.',
+    ...SH.cameraLines(null, project),
+  ].filter(Boolean).join('\n');
+  if (kind === 'prop') return [
+    `A prop sheet of ${u.name} on a plain white background: one image showing it from the front, the side, the back and the top, plus a close-up of any label, logo or detail. Photoreal, even studio light, no other objects.`,
+    'Write no titles, view names, captions or labels on the sheet; only text that is really on the object.',
+    desc ? 'The object: ' + desc : '',
+    refs ? `Keep its exact shape, size, colors, materials, text and markings from the reference image${s}.` : '',
+    'Any text on it is spelled exactly as given.',
+  ].filter(Boolean).join('\n');
+  return [
+    `A character sheet of ${refs ? 'the person in the reference image' + s : u.name} on a plain white background: one image with a front full-body view, a side profile, a back view and a front close-up of the face, with a simple height marker beside the full-body view.`,
+    refs ? 'Keep their face, hairstyle, skin and body proportions exactly as in the reference.' : '',
+    desc ? 'Who they are and what they wear: ' + desc : refs ? 'Keep the clothes from the reference.' : '',
+    'The same outfit, shoes and accessories in every view, head to toe. Photoreal, natural skin texture with visible pores, no beauty filter.',
+    'Write no titles, view names, captions or labels anywhere: the only marks in the image are the numbers on the height ruler.',
+  ].filter(Boolean).join('\n');
+}
+async function makeSheet(sid, project, files) {
+  const u = project.subjects[sid]; if (!u) throw new Error('Not found.');
+  const imgs = SH.subjectMedia(project, sid).filter((m) => project.media[m.id].kind === 'image' && !project.media[m.id].sheetOf).slice(0, 3);
+  if (!imgs.length && !String(u.desc || '').trim()) throw new Error(`Describe ${u.name} first, or add a photo to draw it from.`);
+  const content = [{ type: 'text', text: sheetPrompt(u, project, imgs.length) }];
+  for (const m of imgs) { const md = project.media[m.id]; content.push(await imagePart(path.join(files.UP, md.file), md.mime)); }
+  const { message, cost } = await router({ model: STILL_MODEL(), modalities: ['image', 'text'], image_config: { aspect_ratio: (u.kind || 'person') === 'place' ? project.aspectRatio : '16:9' }, messages: [{ role: 'user', content }] }, 'reference sheet');
+  return Object.assign(pictureFrom(message), { cost, from: imgs.length });
 }
 
 // ---------- review ----------
@@ -187,4 +228,4 @@ async function reviewTake(t, project, files) {
   } finally { fs.unlink(sheet, () => {}); fs.unlink(audio, () => {}); }
 }
 
-module.exports = { draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL };
+module.exports = { makeSheet, sheetPrompt, draftPanels, cleanPanel, makeStill, reviewTake, hasRouter, STILL_MODEL, REVIEW_MODEL };

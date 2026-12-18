@@ -511,3 +511,7 @@ button.rv{cursor:pointer}
 .wzready{border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px;margin:0 0 12px}
 .wzready .h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:8px 0 2px;display:flex;gap:8px;align-items:baseline}
 .wzready .h .mini,.wzready .h .okt{text-transform:none;letter-spacing:0}
+.wzdesc{width:100%;font-family:inherit;font-size:12px;line-height:1.4;padding:6px 8px;margin:0 0 6px;resize:vertical}
+#lib .card textarea{width:100%;font-family:inherit;font-size:13px;line-height:1.4;padding:6px 8px;resize:vertical}
+#lib .card label .mini{white-space:normal}
+.wzmake{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}

@@ -667,6 +667,18 @@ const server = http.createServer(async (req, res) => {
       }
       save(); return send(res, 200, { named, merged });
     }
+    if (M === 'POST' && (m = p.match(/^\/api\/subjects\/([\w]+)\/sheet$/))) { // a character sheet, empty place or prop sheet, made by the still model
+      const u = P.subjects[m[1]]; if (!u) return send(res, 404, { error: 'Not found.' });
+      if (!['person', 'place', 'prop'].includes(u.kind || 'person')) return send(res, 400, { error: 'Sheets are made for people, places and props.' });
+      try {
+        const r = await SB.makeSheet(m[1], P, { UP }), id = uid('m_'), file = id + r.ext, kind = u.kind || 'person';
+        await fsp.writeFile(path.join(UP, file), r.buf);
+        P.media[id] = { file, name: `${{ person: 'Character sheet', place: 'Empty place', prop: 'Prop sheet' }[kind]}: ${u.name}`, mime: r.mime, kind: 'image', bytes: r.buf.length, duration: null, assetId: null, sheetOf: m[1], cost: r.cost };
+        P.aiSpend = +((P.aiSpend || 0) + (r.cost || 0)).toFixed(4);
+        const v = P.subjects[m[1]]; if (v) v.media = [{ id, where: kind === 'place' ? '' : SH.SHEET }].concat(v.media || []); // first, so it is the one sent first
+        save(); return send(res, 200, { id, media: P.media[id], cost: r.cost, subject: v || null });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if ((m = p.match(/^\/api\/subjects\/([\w]+)$/))) {
       const s = P.subjects[m[1]]; if (!s) return send(res, 404, { error: 'Subject not found.' });
       if (M === 'PATCH') {
@@ -687,6 +699,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.kind === 'string' && SH.KINDS[b.kind]) { if (!s.note || s.note === SH.KINDS[s.kind][1]) s.note = s.named ? SH.KINDS[b.kind][1] : ''; s.kind = b.kind; }
         if (typeof b.aliases === 'string') s.aliases = b.aliases.slice(0, 200);
         if (typeof b.voice === 'string') s.voice = b.voice.replace(/\s+/g, ' ').trim().slice(0, 300); // how they sound: accent, origin, age
+        if (typeof b.desc === 'string') s.desc = b.desc.replace(/\s+/g, ' ').trim().slice(0, 600); // what it looks like, used to make its sheet
         if (Array.isArray(b.keep) || Array.isArray(b.leave)) { // ticked choices rewrite the note in the guide's form
           s.keep = (Array.isArray(b.keep) ? b.keep : s.keep || []).filter((x) => (SH.KEEP[s.kind] || []).includes(x)); s.leave = (Array.isArray(b.leave) ? b.leave : s.leave || []).filter((x) => (SH.LEAVE[s.kind] || []).includes(x));
           s.note = SH.composeNote(s.kind, s.keep, s.leave);
